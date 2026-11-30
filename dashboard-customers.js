@@ -1,4 +1,5 @@
 /* Detail-export: bedragen blijven lokaal en worden per bestand gegroepeerd. */
+let customerReportSnapshot = null;
 function customerKey(value) {
   return String(value ?? '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('nl-BE');
 }
@@ -184,6 +185,12 @@ async function importCustomerFiles(files, isCurrent) {
     catch (err) { throw new Error(`${file.name}: ${err.message}`); }
     if (!isCurrent()) return;
   }
+  const fr = document.documentElement.lang === 'fr' || document.getElementById('languageSelect')?.value === 'fr';
+  showCustomerReports(reports, fr);
+}
+
+function showCustomerReports(reports, fr, limit = 10, standalone = false) {
+  customerReportSnapshot = { reports, limit };
   let dialog = document.getElementById('customerTopDialog');
   if (!dialog) {
     dialog = document.createElement('dialog');
@@ -192,18 +199,25 @@ async function importCustomerFiles(files, isCurrent) {
     document.body.append(dialog);
     dialog.addEventListener('close', () => {
       document.body.classList.remove('customerTopOpen');
-      document.getElementById('pdfFile').focus();
+      document.getElementById('pdfFile')?.focus();
     });
   }
-  const fr = document.documentElement.lang === 'fr' || document.getElementById('languageSelect')?.value === 'fr';
   const text = (nl, french) => fr ? french : nl;
   dialog.innerHTML = `<header class="customerTopHead"><h2 id="customerTopTitle">${text('Top klanten', 'Top des clients')}</h2><div><label class="customerTopLimitLabel" for="customerTopLimit">${text('Aantal klanten', 'Nombre de clients')} <select id="customerTopLimit"><option value="10">Top 10</option><option value="20">Top 20</option></select></label><button type="button" id="customerTopImport">${text('Importeer', 'Importer')}</button><button type="button" id="customerTopExcel">${text('Exporteer Excel', 'Exporter Excel')}</button><button type="button" class="customerTopCopy">${text('Kopieer afbeelding', 'Copier l’image')}</button><button type="button" id="customerTopClose">${text('Sluiten', 'Fermer')}</button></div></header><p>${text('Rangschikking op het totaal per klant, inclusief correcties. De premie wordt uitgesplitst per tak. Nieuwe zaken: hoogste positieve totaal eerst. Verval: meest negatieve totaal eerst. Bestanden worden afzonderlijk weergegeven.', 'Classement selon le total par client, corrections comprises. Les primes sont détaillées par branche. Affaires nouvelles : total positif le plus élevé en premier. Chutes : total le plus négatif en premier. Chaque fichier est présenté séparément.')}</p><div id="customerTopReports"></div>`;
   const selectedLimit = () => Number(document.getElementById('customerTopLimit').value);
-  document.getElementById('customerTopLimit').onchange = () => renderCustomerReports(reports, fr, selectedLimit());
+  document.getElementById('customerTopLimit').value = String(limit);
+  document.getElementById('customerTopLimit').onchange = () => {
+    customerReportSnapshot.limit = selectedLimit();
+    renderCustomerReports(reports, fr, selectedLimit());
+  };
   renderCustomerReports(reports, fr, selectedLimit());
   document.getElementById('customerTopClose').onclick = () => dialog.close();
   document.getElementById('customerTopImport').onclick = () => { dialog.close(); openPdfPicker(); };
   document.getElementById('customerTopExcel').onclick = () => exportCustomerExcel(reports, fr, selectedLimit());
+  if (standalone) {
+    document.getElementById('customerTopImport').remove();
+    document.getElementById('customerTopExcel').remove();
+  }
   dialog.querySelector('.customerTopCopy').onclick = event => copyCustomerTable(event.currentTarget, fr);
   document.body.classList.add('customerTopOpen');
   if (!dialog.open) dialog.showModal();
