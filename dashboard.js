@@ -1,5 +1,5 @@
 // ─── PDF.js worker ────────────────────────────────────────────────────────────
-pdfjsLib.GlobalWorkerOptions.workerSrc = 'libs/pdf.worker.min.js';
+if (typeof pdfjsLib !== 'undefined') pdfjsLib.GlobalWorkerOptions.workerSrc = 'libs/pdf.worker.min.js';
 
 // ─── UI helper ───────────────────────────────────────────────────────────────
 const $ = id => document.getElementById(id);
@@ -250,8 +250,9 @@ function setHtml(id, html) { const el = $(id); if (el) el.innerHTML = html; }
 function exportCopyLabel() { return currentLang === 'fr' ? 'Copier' : 'Kopiëren'; }
 function updateStaticLanguage() {
   updateMultiImportLanguage();
+  setText('customerSnapshotBtn', multiText('Top klanten', 'Top clients'));
   document.documentElement.lang = currentLang; document.title = 'Dashboard kerncijfers non-life';
-  setText('languageLabel', currentLang === 'fr' ? 'Langue' : 'Taal / Langue'); setText('pageTitle', msg('pageTitle')); setHtml('pageLead', msg('pageLead')); setText('uploadTitle', multiText('Sleep je PDF’s hierheen', 'Déposez vos PDF ici')); setText('uploadHint', multiText('of klik om één of meerdere bestanden te kiezen', 'ou sélectionnez un ou plusieurs fichiers')); setText('downloadCsvBtn', msg('downloadCsv')); setText('exportPdfLabel', msg('exportPdf'));
+  setText('languageLabel', currentLang === 'fr' ? 'Langue' : 'Taal / Langue'); setText('pageTitle', msg('pageTitle')); setHtml('pageLead', msg('pageLead')); setText('uploadTitle', multiText('Sleep je PDF’s hierheen', 'Déposez vos PDF ici')); setText('uploadHint', multiText('of klik om één of meerdere bestanden te kiezen', 'ou sélectionnez un ou plusieurs fichiers')); setText('exportHtmlBtn', multiText('Exporteer HTML', 'Exporter HTML')); setText('exportPdfLabel', msg('exportPdf'));
   setText('heroEyebrow', currentLang === 'fr' ? 'Chiffres clés non-vie' : 'Kerncijfers non-life'); setText('heroBenefitAnalysis', currentLang === 'fr' ? 'Analyse automatique' : 'Automatische analyse'); setText('heroBenefitCompare', currentLang === 'fr' ? 'Comparaison directe' : 'Direct vergelijkbaar'); setText('heroBenefitSafe', currentLang === 'fr' ? 'Sécurisé' : 'Veilig'); setText('heroUploadButton', currentLang === 'fr' ? 'Sélectionner des PDF' : 'PDF’s selecteren'); setText('heroUploadMeta', 'PDF · NL of FR');
   setText('pdfSelectAll', currentLang === 'fr' ? 'Tout sélectionner' : 'Alles selecteren');
   setText('pdfSelectNone', currentLang === 'fr' ? 'Tout désélectionner' : 'Niets selecteren');
@@ -854,6 +855,7 @@ function updateTopInfoToggleButton() {
 }
 
 function openPdfPicker() {
+  if (window.NONLIFE_STANDALONE) return;
   const input = $('pdfFile');
   if (!input) return;
   input.value = '';
@@ -1115,7 +1117,7 @@ function commitPendingPdfSources() {
     build(data);
     setStatus(msg('success', data.length));
     setTopInfoCollapsed(true);
-    $('downloadCsvBtn').classList.remove('hidden');
+    $('exportHtmlBtn')?.classList.remove('hidden');
     $('exportPdfWrap').classList.remove('hidden');
     $('multiImportPanel').classList.add('hidden');
     pendingPdfSources = [];
@@ -1374,14 +1376,15 @@ function damageColumnPositions(pageRows) {
   return null;
 }
 
-// ─── CSV download ─────────────────────────────────────────────────────────────
-$('downloadCsvBtn').addEventListener('click', () => {
+// Bewaard voor een eventuele terugkeer van de CSV-knop.
+function downloadReportCsv() {
   const blob = new Blob(["\uFEFF" + csvResult], { type: 'text/csv;charset=utf-8;' });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = "Analyse_Kerncijfers.csv";
   a.click();
-});
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
 
 
 // ─── PDF export: naam/kantoor + KPI's + samenvatting over 4 A4 landscape-pagina's ─────────
