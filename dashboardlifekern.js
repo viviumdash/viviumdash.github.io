@@ -208,7 +208,7 @@ const I18N = {
     pageLead: 'Upload je <strong>kerncijfers life PDF</strong>. Het dashboard zet de gegevens automatisch om in een duidelijke analyse van productie, koopsommen, verhogingen enz. Dit dashboard werkt met de PDF kerncijfers life die je hebt gedownload vanuit Salesforce (je moet de PDF effectief downloaden als bestand, afdrukken als PDF werkt niet), zowel op groepsniveau, koepelniveau alsook voor de kerncijfers AM, CDR of CD.',
     heroBenefitAnalysis: 'Automatische analyse', heroBenefitCompare: 'Direct vergelijkbaar', heroBenefitSafe: 'Veilig',
     uploadTitle: "Sleep je PDF's hierheen", uploadHint: 'of klik om één of meerdere bestanden te kiezen', heroUploadButton: "PDF's selecteren", heroUploadMeta: 'PDF · NL of FR', importPdf: 'Importeer',
-    downloadCsv: 'Download CSV', exportPdf: 'Exporteer PDF', pdfBusy: 'PDF wordt gemaakt…', pdfOptionsTitle: 'PDF-secties', pdfNoSections: 'Selecteer minstens één PDF-sectie.', noPdf: 'Klaar om je kerncijfers te verwerken', processing: '⏳ PDF verwerken…',
+    exportHtml: 'Exporteer HTML', exportPdf: 'Exporteer PDF', pdfBusy: 'PDF wordt gemaakt…', pdfOptionsTitle: 'PDF-secties', pdfNoSections: 'Selecteer minstens één PDF-sectie.', noPdf: 'Klaar om je kerncijfers te verwerken', processing: '⏳ PDF verwerken…',
     pdfSelectAll: 'Alles selecteren', pdfSelectNone: 'Niets selecteren', printPdf: 'Print to PDF', printPdfDestinationHint: 'Kies in het afdrukvenster ‘Opslaan als PDF’ als bestemming/printer.', kpiExport: 'KPI’s exporteren', imageDownload: 'Download als PNG', imageCopy: 'Kopieer als afbeelding',
     success: n => '✅ PDF geladen & verwerkt: ' + n + ' datarijen.', error: '❌ Fout bij verwerken PDF: ',
     broker: 'Makelaar', koepelnummer: 'koepelnummer', groepsnummer: 'groepsnummer', vs: 'vs', main: 'Hoofd', sub: 'Sub', lowerPositive: 'daling is positief', lowerBetter: '', viewModeLabel: 'Weergave', viewAll: 'Hoofd- en subcategorieën', viewMainOnly: 'Hoofdcategorieën', viewSubOnly: 'Subcategorieën', drillDown: 'Beperkte weergave', drillDownActive: 'Alles tonen', importControlTitle: 'Importcontrole', importControlSub: 'Snelle controle of de life-PDF correct werd geïnterpreteerd', importPeriods: 'Aantal periodes gevonden', importLatestPeriod: 'Laatste periode gevonden', importTotalProd: 'TOTAAL LEVEN productie', importTotalSchade: '', importSpPct: '', importBroker: 'Makelaar/koepelnummer', yes: 'Ja', no: 'Nee', topCompactTitle: 'PDF import & controle', topShow: 'Toon importinformatie', topHide: 'Verberg importinformatie', topOk: 'Importcontrole OK', topAttention: n => n + ' aandachtspunt' + (n === 1 ? '' : 'en'), topPeriodsShort: 'periodes', topLatestShort: 'laatste',
@@ -225,7 +225,7 @@ const I18N = {
     pageLead: 'Importez votre <strong>PDF de chiffres clés vie</strong>. Le tableau de bord transforme automatiquement les données en une analyse claire de la production, des primes uniques, des augmentations, etc. Ce tableau de bord utilise le PDF de chiffres clés vie téléchargé depuis Salesforce (vous devez télécharger le PDF comme fichier, une impression au format PDF ne fonctionne pas), au niveau du groupe, de la coupole et pour les chiffres clés AM, CDR ou CD.',
     heroBenefitAnalysis: 'Analyse automatique', heroBenefitCompare: 'Comparaison directe', heroBenefitSafe: 'Sécurisé',
     uploadTitle: 'Glissez votre PDF ici', uploadHint: 'ou cliquez pour choisir un fichier', heroUploadButton: 'Sélectionner un PDF', heroUploadMeta: 'PDF · NL ou FR', importPdf: 'Importer',
-    downloadCsv: 'Télécharger CSV', exportPdf: 'Exporter PDF', pdfBusy: 'Création du PDF…', pdfOptionsTitle: 'Sections PDF', pdfNoSections: 'Sélectionnez au moins une section PDF.', noPdf: 'Prêt à traiter vos chiffres clés', processing: '⏳ Traitement du PDF…',
+    exportHtml: 'Exporter HTML', exportPdf: 'Exporter PDF', pdfBusy: 'Création du PDF…', pdfOptionsTitle: 'Sections PDF', pdfNoSections: 'Sélectionnez au moins une section PDF.', noPdf: 'Prêt à traiter vos chiffres clés', processing: '⏳ Traitement du PDF…',
     pdfSelectAll: 'Tout sélectionner', pdfSelectNone: 'Tout désélectionner', printPdf: 'Imprimer en PDF', printPdfDestinationHint: 'Choisissez « Enregistrer au format PDF » comme destination/imprimante dans la fenêtre d’impression.', kpiExport: 'Exporter les indicateurs', imageDownload: 'Télécharger en PNG', imageCopy: 'Copier comme image',
     success: n => '✅ PDF chargé et traité : ' + n + ' lignes de données.', error: '❌ Erreur lors du traitement du PDF : ',
     broker: 'Courtier', koepelnummer: 'n° coupole', groepsnummer: 'n° groupe', vs: 'vs', main: 'Principal', sub: 'Sous-cat.', lowerPositive: 'baisse positive', lowerBetter: 'sinistres : plus bas est meilleur', viewModeLabel: 'Affichage', viewAll: 'Tout', viewMainOnly: 'Catégories principales', viewSubOnly: 'Sous-catégories', drillDown: 'Affichage limité', drillDownActive: 'Tout afficher', importControlTitle: 'Contrôle import', importControlSub: 'Contrôle rapide de l’interprétation du PDF', importPeriods: 'Nombre de périodes', importLatestPeriod: 'Dernière période trouvée', importTotalProd: 'TOTAL VIE production', importTotalSchade: 'TOTAL NON VIE sinistres', importSpPct: 'S/P % lu correctement', importBroker: 'Courtier/n° coupole', yes: 'Oui', no: 'Non', topCompactTitle: 'Import PDF & contrôle', topShow: 'Afficher les informations import', topHide: 'Masquer les informations import', topOk: 'Contrôle import OK', topAttention: n => n + ' point' + (n === 1 ? '' : 's') + ' d’attention', topPeriodsShort: 'périodes', topLatestShort: 'dernière',
@@ -329,7 +329,7 @@ function updateStaticLanguage() {
   setText('languageLabel', currentLang === 'fr' ? 'Langue' : 'Taal / Langue');
   for (const id of ['pageTitle', 'heroEyebrow', 'heroBenefitAnalysis', 'heroBenefitCompare', 'heroBenefitSafe', 'uploadTitle', 'uploadHint', 'heroUploadButton', 'heroUploadMeta', 'pdfSelectAll', 'pdfSelectNone']) setText(id, msg(id));
   setHtml('pageLead', msg('pageLead'));
-  setText('downloadCsvLabel', msg('downloadCsv'));
+  setText('exportHtmlLabel', msg('exportHtml'));
   setText('exportPdfLabel', msg('exportPdf'));
   setText('printPdfBtn', msg('printPdf'));
   setText('pdfPrintDestinationHint', msg('printPdfDestinationHint'));
@@ -779,7 +779,7 @@ $('pdfFile').addEventListener('change', async e => {
   brokerInfo = { label: "koepelnummer", number: "", name: "" };
   lastData = null;
   currentDashboardType = 'life';
-  $('downloadCsvBtn').classList.add('hidden');
+  $('exportHtmlBtn').classList.add('hidden');
   $('exportPdfWrap')?.classList.add('hidden');
   setStatus(msg('processing'));
   try {
@@ -795,7 +795,7 @@ $('pdfFile').addEventListener('change', async e => {
       setStatus(msg('success', data.length));
       setTopInfoCollapsed(true);
     }
-    $('downloadCsvBtn').classList.remove('hidden');
+    $('exportHtmlBtn').classList.remove('hidden');
     if (currentDashboardType !== 'adviesvergoeding') $('exportPdfWrap')?.classList.remove('hidden');
     // Na import terug naar helemaal bovenaan. De importblokken zijn dan ingeklapt.
     window.setTimeout(() => window.scrollTo({ top: 0, behavior: 'smooth' }), 180);
@@ -1284,13 +1284,61 @@ async function pdfToCsv(file) {
   return pdfToLifeCsvFromDocument(pdf);
 }
 
-// ─── CSV download ─────────────────────────────────────────────────────────────
-$('downloadCsvBtn').addEventListener('click', () => {
-  const blob = new Blob(["\uFEFF" + csvResult], { type: 'text/csv;charset=utf-8;' });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = "Analyse_Kerncijfers.csv";
-  a.click();
+// ─── Zelfstandige HTML-export ─────────────────────────────────────────────────
+function captureLifeKernSnapshot() {
+  return {
+    lang: currentLang, rows: lastData, brokerInfo, kind: currentDashboardType,
+    fileName: $('fileName').textContent, tab: activeTabId(),
+    viewMode, drillMode, previousYearsMode,
+    adviceTab: document.querySelector('.adviceTabBtn.active')?.dataset.adviceTab,
+    expansion: [...document.querySelectorAll('#dashboard .section')].map(section => [section.id,
+      [...section.querySelectorAll('.cat,.portfolioCategoryBlock')].map(block =>
+        ['drillOpen','manualClosed'].filter(name => block.classList.contains(name)))])
+  };
+}
+function restoreLifeKernSnapshot(snapshot) {
+  lastData = snapshot.rows;
+  brokerInfo = snapshot.brokerInfo;
+  currentDashboardType = snapshot.kind;
+  currentLang = snapshot.lang;
+  viewMode = snapshot.viewMode;
+  drillMode = snapshot.drillMode;
+  previousYearsMode = snapshot.previousYearsMode;
+  $('languageSelect').value = currentLang;
+  $('previousYearsToggle').checked = previousYearsMode;
+  $('fileName').textContent = snapshot.fileName;
+  updateFormatters();
+  updateStaticLanguage();
+  document.querySelectorAll('#dashboard .tab').forEach(tab => tab.classList.toggle('active', tab.dataset.tab === snapshot.tab));
+  document.querySelectorAll('#dashboard .section').forEach(section => section.classList.toggle('active', section.id === snapshot.tab));
+  if (currentDashboardType === 'adviesvergoeding') {
+    buildAdviceDashboard(lastData);
+    if (snapshot.adviceTab) showAdviceTab(snapshot.adviceTab);
+  } else build(lastData);
+  snapshot.expansion.forEach(([id, blocks]) => {
+    $(id)?.querySelectorAll('.cat,.portfolioCategoryBlock').forEach((block, i) => {
+      block.classList.remove('drillOpen', 'manualClosed');
+      block.classList.add(...(blocks[i] || []));
+    });
+  });
+  applyDashboardDisplayModes();
+  moveDashboardToolbarToActiveSection();
+  setTopInfoCollapsed(true);
+  document.body.classList.add('standaloneReady');
+}
+$('exportHtmlBtn').addEventListener('click', () => {
+  if (!lastData?.length) return;
+  saveLifeHtml('lifekern', captureLifeKernSnapshot(), $('exportHtmlBtn'),
+    `Kerncijfers_life_${brokerInfo.name || brokerInfo.number || 'dashboard'}_${dashboardCurrentPeriod || 'rapport'}`);
+});
+document.addEventListener('DOMContentLoaded', () => {
+  if (!window.LIFE_STANDALONE) return;
+  try {
+    restoreLifeKernSnapshot(JSON.parse($('lifeSnapshot').textContent));
+    $('lifeSnapshot').remove();
+  } catch (error) {
+    document.body.textContent = 'Dashboard kon niet worden geopend / Impossible d’ouvrir le tableau de bord : ' + error.message;
+  }
 });
 
 // ─── Life-afdruk: geselecteerde blokken op staande A4-pagina’s ──────────────

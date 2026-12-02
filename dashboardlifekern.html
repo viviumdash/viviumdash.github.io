@@ -10,7 +10,7 @@
 </head>
 <body>
 <svg width="0" height="0" aria-hidden="true" style="position:absolute;pointer-events:none"><defs><filter id="viviumLogoTransparent" color-interpolation-filters="sRGB" x="0" y="0" width="100%" height="100%"><feColorMatrix in="SourceGraphic" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  1.18605 0 0 0 -0.18605"/></filter></defs></svg>
-<button type="button" class="appVersion" id="appVersionBtn" aria-haspopup="dialog" aria-controls="releaseNotesModal" aria-expanded="false">v26.11.2026</button>
+<button type="button" class="appVersion" id="appVersionBtn" aria-haspopup="dialog" aria-controls="releaseNotesModal" aria-expanded="false">v02.12.2026</button>
 <div class="releaseNotesModal hidden" id="releaseNotesModal" role="dialog" aria-modal="true" aria-labelledby="releaseNotesTitle">
   <div class="releaseNotesDialog">
     <div class="releaseNotesHead"><h2 id="releaseNotesTitle">Release notes</h2><button type="button" class="releaseNotesClose" id="releaseNotesCloseBtn" aria-label="Sluiten">×</button></div>
@@ -25,7 +25,7 @@
       <span id="topCompactSummary" class="topCompactSummary"></span>
     </div>
     <div class="topCompactActions">
-      <button type="button" id="downloadCsvBtn" class="btn-csv hidden"><svg class="actionIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M12 3v12m-5-5 5 5 5-5"/></svg><span id="downloadCsvLabel">Download CSV</span></button>
+      <button type="button" id="exportHtmlBtn" class="btn-csv hidden"><svg class="actionIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M12 3v12m-5-5 5 5 5-5"/></svg><span id="exportHtmlLabel">Exporteer HTML</span></button>
       <div id="exportPdfWrap" class="pdfExportWrap hidden">
         <div id="pdfOptionsWrap" class="pdfOptionsWrap">
           <button id="exportPdfBtn" class="btn-pdf pdfDropdownTrigger" type="button" aria-haspopup="dialog" aria-controls="pdfOptionsMenu" aria-expanded="false"><svg class="actionIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6m-8 4v6m-3-3 3 3 3-3"/></svg><span id="exportPdfLabel">Exporteer PDF</span><svg class="pdfDropdownChevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
@@ -239,7 +239,10 @@ v25.11.2026
 De huisstijl staat volledig in de eigen CSS; geen gedeeld CSS-bestand meer nodig.
 v26.11.2026
 Franstalige kerncijfers life PDF’s worden herkend, inclusief de Franse pijler- en productbenamingen. Accenten en apostrofvarianten worden gelijk behandeld bij de import. De Life-KPI’s, samenvattingen, grafieken en detailtabellen volgen de gekozen dashboardtaal. De importcontrole gebruikt alleen Life-controles.
+v02.12.2026
+Zelfstandige HTML-export vervangt de CSV-download; gegevens, taal en weergavekeuzes blijven offline beschikbaar.
 </script>
-<script src="dashboardlifekern.js?v=20261126-fr-import-ui"></script>
+<script src="life-html-export.js?v=20261202"></script>
+<script src="dashboardlifekern.js?v=20261202-html"></script>
 </body>
 </html>

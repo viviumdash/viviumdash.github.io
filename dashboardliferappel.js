@@ -92,7 +92,7 @@ const words = {
   upload:['Sleep je Excel hierheen','Déposez votre Excel ici'],uploadHint:['of klik om één .xls- of .xlsx-bestand te kiezen','ou cliquez pour choisir un fichier .xls ou .xlsx'],
   pick:['Importeer Excel','Importer Excel'],ready:['Klaar om je Life-rapport te verwerken','Prêt à analyser votre rapport Vie'],empty:['Importeer een Excel-bestand om het dashboard te openen.','Importez un fichier Excel pour ouvrir le tableau de bord.'],
   preview:['Import controleren','Vérifier l’import'],commit:['Import bevestigen','Confirmer l’import'],cancel:['Annuleren','Annuler'],sheet:['Werkblad','Feuille'],source:['Excel import & controle','Import Excel et contrôle'],importAction:['Importeer','Importer'],importOk:['Importcontrole OK','Contrôle d’import OK'],
-  csv:['Download CSV','Télécharger CSV'],pdf:['Exporteer PDF','Exporter PDF'],pdfSections:['PDF-secties','Sections PDF'],allSelect:['Alles selecteren','Tout sélectionner'],noneSelect:['Niets selecteren','Tout désélectionner'],print:['Print naar PDF','Imprimer en PDF'],
+  html:['Exporteer HTML','Exporter HTML'],pdf:['Exporteer PDF','Exporter PDF'],pdfSections:['PDF-secties','Sections PDF'],allSelect:['Alles selecteren','Tout sélectionner'],noneSelect:['Niets selecteren','Tout désélectionner'],print:['Print naar PDF','Imprimer en PDF'],
   dashboardView:['Dashboardweergave','Vue du tableau de bord'],
   rappelDisclaimer:['* gemiddelde rappel: rappelcommissie / {premium}','* rappel moyen : commission de rappel / {premium}'],
   summary:['Samenvatting','Résumé'],groups:['Verdelingen','Répartitions'],detail:['Detail','Détail'],
@@ -433,7 +433,7 @@ function renderDetail(rows) {
   }).join('')}</tr>`),'',{id:'detail',keys:columns,compact:!singleGroupFile(),widths:singleGroupFile()?null:columns.map(key=>widths[key])});
   const products=[...new Set(state.records.map(r=>r.product))].sort((a,b)=>a.localeCompare(b,lang==='fr'?'fr-BE':'nl-BE'));
   const controls=`<div class="life-group-table-filters rappel-table-filters rappel-detail-filters" data-html2canvas-ignore>${multiDropdown('detailFiscal',t('fiscalStatus'),['fiscal','nonFiscal'],state.detailFiscal)}${multiDropdown('detailProducts',t('product'),products,state.detailProducts)}${multiDropdown('detailProductionTypes',t('type'),types(),state.detailProductionTypes)}<button type="button" class="life-button" id="resetDetailFilters">${t('reset')}</button></div>`;
-  $('detail').innerHTML = card('detail-table',t('detail'),`${controls}<p class="small">${t('product')}: ${esc(state.detailProducts.length?state.detailProducts.join(', '):t('all'))} · ${t('type')}: ${esc(state.detailProductionTypes.length?state.detailProductionTypes.map(typeLabel).join(', '):t('all'))} · ${t('fiscalStatus')}: ${esc(state.detailFiscal.length?state.detailFiscal.map(t).join(', '):t('all'))}</p><p class="small">${t('recordNote')} ${t('csv')}: ${fmt(rows.length)} ${t('count').toLowerCase()}.</p>${html}<div class="life-pagination" data-html2canvas-ignore><span>${rows.length ? fmt(state.page*size+1) : 0}–${fmt(Math.min((state.page+1)*size,rows.length))} / ${fmt(rows.length)}</span><div><button class="life-button" data-page="-1" ${state.page === 0 ? 'disabled' : ''}>${t('prev')}</button> <button class="life-button" data-page="1" ${state.page === maxPage ? 'disabled' : ''}>${t('next')}</button></div></div>`);
+  $('detail').innerHTML = card('detail-table',t('detail'),`${controls}<p class="small">${t('product')}: ${esc(state.detailProducts.length?state.detailProducts.join(', '):t('all'))} · ${t('type')}: ${esc(state.detailProductionTypes.length?state.detailProductionTypes.map(typeLabel).join(', '):t('all'))} · ${t('fiscalStatus')}: ${esc(state.detailFiscal.length?state.detailFiscal.map(t).join(', '):t('all'))}</p><p class="small">${t('recordNote')} ${t('detail')}: ${fmt(rows.length)} ${t('count').toLowerCase()}.</p>${html}<div class="life-pagination" data-html2canvas-ignore><span>${rows.length ? fmt(state.page*size+1) : 0}–${fmt(Math.min((state.page+1)*size,rows.length))} / ${fmt(rows.length)}</span><div><button class="life-button" data-page="-1" ${state.page === 0 ? 'disabled' : ''}>${t('prev')}</button> <button class="life-button" data-page="1" ${state.page === maxPage ? 'disabled' : ''}>${t('next')}</button></div></div>`);
 }
 function distributionTableRows() {
   if(singleGroupFile())return state.records.filter(r=>!selections(state.filters.producer).length||selections(state.filters.producer).includes(r.producer));
@@ -468,7 +468,7 @@ function renderStatic() {
   $('lifeTop').setAttribute('aria-label',lang==='fr'?'Retour en haut':'Ga naar boven');
   $('lifeTop').setAttribute('title',lang==='fr'?'Retour en haut':'Ga naar boven');
   if (state.records.length) $('source').textContent = `Excel: ${state.source} · ${fmt(state.records.length)} ${t('count').toLowerCase()} · ${singleGroupFile()?'A–M · ':''}${t('importOk')}`;
-  const labels = {pageTitle:'title',lead:'lead',benefit1:'benefit1',benefit2:'benefit2',benefit3:'benefit3',uploadTitle:'upload',uploadHint:'uploadHint',pick:'pick',previewTitle:'preview',commit:'commit',cancel:'cancel',sheetLabel:'sheet',sourceTitle:'source',csv:'csv',pdfLabel:'pdf',pdfSections:'pdfSections',pdfSelectAll:'allSelect',pdfSelectNone:'noneSelect',print:'print',empty:'empty',footer:'footer',releaseText:'release'};
+  const labels = {pageTitle:'title',lead:'lead',benefit1:'benefit1',benefit2:'benefit2',benefit3:'benefit3',uploadTitle:'upload',uploadHint:'uploadHint',pick:'pick',previewTitle:'preview',commit:'commit',cancel:'cancel',sheetLabel:'sheet',sourceTitle:'source',exportHtmlBtn:'html',pdfLabel:'pdf',pdfSections:'pdfSections',pdfSelectAll:'allSelect',pdfSelectNone:'noneSelect',print:'print',empty:'empty',footer:'footer',releaseText:'release'};
   Object.entries(labels).forEach(([id,key]) => {if(id==='lead')$(id).innerHTML=t(key);else $(id).textContent=t(key);});
   $('dropzone').setAttribute('aria-label',t('pick'));
   const tabIcons={summary:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',groups:'<path d="M21 12a9 9 0 1 1-9-9v9z"/><path d="M15 3.5a9 9 0 0 1 5.5 5.5H15z"/>',detail:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 14h18M9 4v16"/>'};
@@ -551,12 +551,21 @@ function commit() {
   renderStatic(); message(`${t('loaded')}: ${fmt(state.records.length)} ${t('count').toLowerCase()}.`);
 }
 function saveBlob(blob,name) { const a = document.createElement('a'), url = URL.createObjectURL(blob); a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url),3000); }
-function csvExport() {
-  const columns=detailColumns(),header = columns.map(t);
-  const safe = v => '"' + (/^[\s]*[=+\-@]/.test(String(v)) ? "'" + v : String(v)).replace(/"/g,'""') + '"';
-  const numeric = n => n == null ? '' : String(n).replace('.',',');
-  const text = ['sep=;',header.map(safe).join(';'),...sortedRows(filterDetailRows(selected()),'detail').map(r => columns.map(key=>['unweighted','weighted','commission'].includes(key)?numeric(r[key]/100):key==='rate'?numeric(r.rate):safe(key==='type'?typeLabel(r.type):key==='groupNo'?r.groupId:r[key]??'')).join(';'))].join('\r\n');
-  saveBlob(new Blob(['\uFEFF'+text],{type:'text/csv;charset=utf-8'}),'dashboardliferappel.csv');
+function exportRappelHtml() {
+  if (!state.records.length) return;
+  const {pending, workbook, ...saved} = state;
+  return saveLifeHtml('liferappel', structuredClone({lang, state:saved}), $('exportHtmlBtn'),
+    `Rappelcijfers_life_${state.source.replace(/\.[^.]+$/, '') || 'dashboard'}`);
+}
+function restoreRappelSnapshot(snapshot) {
+  Object.assign(state, snapshot.state, {pending:null, workbook:null});
+  lang = snapshot.lang;
+  $('language').value = lang;
+  $('intro').classList.add('hidden');
+  $('dashboard').classList.remove('hidden');
+  $('topActions').appendChild($('languageSwitch'));
+  renderStatic();
+  document.body.classList.add('standaloneReady');
 }
 function detailWorkbook() {
   const columns=detailColumns();
@@ -803,7 +812,7 @@ function init() {
   $('groups').addEventListener('change',e=>{const key=e.target.dataset.chartMode;if(key){state.chartModes[key]=e.target.value;renderData();}});
   $('groups').addEventListener('click',e=>{if(e.target.closest('#resetGroupFilters')){state.groupProducts=[];state.groupProductionTypes=[];renderData();}});
   $('detail').addEventListener('click',e=>{if(e.target.closest('#resetDetailFilters')){state.detailProducts=[];state.detailProductionTypes=[];state.detailFiscal=[];state.page=0;renderData();}});
-  $('csv').addEventListener('click',csvExport);$('print').addEventListener('click',printPdf);
+  $('exportHtmlBtn').addEventListener('click',exportRappelHtml);$('print').addEventListener('click',printPdf);
   $('pdfSelectAll').addEventListener('click',()=>selectPdfSections(true));
   $('pdfSelectNone').addEventListener('click',()=>selectPdfSections(false));
   $('version').addEventListener('click',()=>$('release').showModal());
@@ -817,3 +826,13 @@ function init() {
   window.addEventListener('scroll',()=>$('chartTooltip').classList.add('hidden'),true);
 }
 if (typeof document !== 'undefined') init();
+
+if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', () => {
+  if (!window.LIFE_STANDALONE) return;
+  try {
+    restoreRappelSnapshot(JSON.parse($('lifeSnapshot').textContent));
+    $('lifeSnapshot').remove();
+  } catch (error) {
+    document.body.textContent = 'Dashboard kon niet worden geopend / Impossible d’ouvrir le tableau de bord : ' + error.message;
+  }
+});
