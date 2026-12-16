@@ -590,12 +590,14 @@ function resolveBlockExportTarget(button) {
   return { block, title: block?.querySelector('.catTitle,h3,h2')?.innerText || 'dashboard_blok' };
 }
 async function exportBlockAsImage(button, mode) {
+  const generation = lifeReportGeneration;
   const targetInfo = resolveBlockExportTarget(button);
   const block = targetInfo.block;
   if (!block) return;
   const cleanup = targetInfo.before ? targetInfo.before() : null;
   try {
     const canvas = await renderBlockToCanvas(block);
+    if (generation !== lifeReportGeneration) return;
     const filename = `dashboard_${safeFilePart(targetInfo.title)}.png`;
     if (mode === 'copy') {
       if (!navigator.clipboard || !window.ClipboardItem) {
@@ -603,6 +605,7 @@ async function exportBlockAsImage(button, mode) {
         return;
       }
       canvas.toBlob(async blob => {
+        if (generation !== lifeReportGeneration) return;
         try {
           await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
         } catch (err) {
@@ -766,24 +769,51 @@ function setStatus(msg, warn = false) {
 }
 
 // ─── PDF verwerking ───────────────────────────────────────────────────────────
+const emptyLifeCharts = ['productionPieCard', 'portfolioPieCard'].map(id => $(id).cloneNode(true));
+let lifePdfTask = null;
+function clearLifeReport() {
+  ++lifeReportGeneration;
+  if (lifePdfTask) {
+    const task = lifePdfTask;
+    lifePdfTask = null;
+    task.destroy().catch(() => {});
+  }
+  lifePrintCleanup?.();
+  document.querySelectorAll('.pdfLifeExportRoot').forEach(root => root.remove());
+  $('pdfFile').value = '';
+  lastData = lastKpiContext = dashboardPreviousPeriod = dashboardCurrentPeriod = null;
+  csvResult = '';
+  brokerInfo = { label: '', number: '', name: '' };
+  currentDashboardType = 'life';
+  productionPieState = { segments: [], total: 0 };
+  $('dashboardToolbarHome').appendChild($('dashboardToolbar'));
+  for (const id of ['dashboard','brokerInfo','importControl','exportHtmlBtn','exportPdfWrap']) $(id).classList.add('hidden');
+  for (const id of ['topCompactSummary','brokerInfoLabel','brokerName','importControl','kpis',
+    'insightSummary','prodBarTooltip','prodGrouped','vervalGrouped','transGrouped','progGrouped',
+    'portefeuilleCharts','categoryDetails','prodSub','vervalSub','transSub','progSub','portefeuilleSub','detailSub']) {
+    $(id).replaceChildren();
+  }
+  $('adviceHoverTip')?.remove();
+  for (const card of emptyLifeCharts) $(card.id).replaceWith(card.cloneNode(true));
+  updateSectionPeriodInline(null, null);
+  setPdfOptionsOpen(false);
+  setTopInfoCollapsed(false);
+  $('fileName').textContent = currentLang === 'fr' ? 'Aucun fichier sélectionné' : 'Geen bestand geselecteerd';
+  setStatus(msg('noPdf'));
+}
+watchLifeSession(clearLifeReport);
+
 $('pdfFile').addEventListener('change', async e => {
   const file = e.target.files[0];
   if (!file) return;
+  clearLifeReport();
+  const generation = lifeReportGeneration;
   $('fileName').textContent = file.name;
-  $('dashboard').classList.add('hidden');
-  $('brokerInfo').classList.add('hidden');
-  $('importControl')?.classList.add('hidden');
-  $('topCompactBar')?.classList.add('hidden');
-  document.body.classList.remove('topInfoReady','topInfoCollapsed');
-  topInfoCollapsed = false;
-  brokerInfo = { label: "koepelnummer", number: "", name: "" };
-  lastData = null;
-  currentDashboardType = 'life';
-  $('exportHtmlBtn').classList.add('hidden');
-  $('exportPdfWrap')?.classList.add('hidden');
   setStatus(msg('processing'));
   try {
-    csvResult = await pdfToCsv(file);
+    const csv = await pdfToCsv(file, generation);
+    if (generation !== lifeReportGeneration) return;
+    csvResult = csv;
     const data = currentDashboardType === 'adviesvergoeding' ? parseAdviceCSV(csvResult) : parseCSV(csvResult);
     lastData = data;
     if (currentDashboardType === 'adviesvergoeding') {
@@ -800,10 +830,8 @@ $('pdfFile').addEventListener('change', async e => {
     // Na import terug naar helemaal bovenaan. De importblokken zijn dan ingeklapt.
     window.setTimeout(() => window.scrollTo({ top: 0, behavior: 'smooth' }), 180);
   } catch (err) {
-    console.error(err);
-    $('topCompactBar')?.classList.add('hidden');
-    $('exportPdfWrap')?.classList.add('hidden');
-    document.body.classList.remove('topInfoReady','topInfoCollapsed');
+    if (generation !== lifeReportGeneration) return;
+    clearLifeReport();
     setStatus(msg('error') + err.message, true);
   }
 });
@@ -961,7 +989,7 @@ function lifeCategoryMatch(rowText) {
   return allowed.has(match.sub) ? match : null;
 }
 
-async function pdfToLifeCsvFromDocument(pdf) {
+async function pdfToLifeCsvFromDocument(pdf, generation) {
   const header = [
     cols.type, cols.hoofd, cols.sub, cols.periode,
     cols.prodAantal, cols.prodPremie, cols.premieKoopsom,
@@ -994,6 +1022,7 @@ async function pdfToLifeCsvFromDocument(pdf) {
       else pageRows.push({ y, items: [{ x, text }] });
     });
 
+    if (generation !== lifeReportGeneration) return;
     extractBrokerInfoFromRows(pageRows);
 
     pageRows.sort((a, b) => b.y - a.y);
@@ -1269,11 +1298,25 @@ function isLifePdfTitle(text) {
   return /\b(?:kerncijfers\s+leven|chiffres\s+clef?s\s+vie)\b/.test(normText(text));
 }
 
-async function pdfToCsv(file) {
+async function pdfToCsv(file, generation) {
   const buffer = await file.arrayBuffer();
-  const pdf = await pdfjsLib.getDocument(new Uint8Array(buffer)).promise;
+  if (generation !== lifeReportGeneration) return;
+  const task = pdfjsLib.getDocument({data: new Uint8Array(buffer), isEvalSupported: false});
+  lifePdfTask = task;
+  try {
+    return await readLifeDocument(await task.promise, generation);
+  } finally {
+    if (lifePdfTask === task) {
+      lifePdfTask = null;
+      await task.destroy();
+    }
+  }
+}
+
+async function readLifeDocument(pdf, generation) {
   const firstPage = await pdf.getPage(1);
   const firstText = (await firstPage.getTextContent()).items.map(i => i.str || '').join(' ');
+  if (generation !== lifeReportGeneration) return;
   const adviceMatch = firstText.match(/Opvolging\s+Adviesvergoeding\s+(Sparen|Overlijden)/i);
   if (adviceMatch) {
     currentDashboardType = 'adviesvergoeding';
@@ -1281,7 +1324,7 @@ async function pdfToCsv(file) {
   }
   if (!isLifePdfTitle(firstText)) throw new Error('Dit dashboard verwacht een kerncijfers life PDF (NL of FR) of een opvolging adviesvergoeding sparen PDF.');
   currentDashboardType = 'life';
-  return pdfToLifeCsvFromDocument(pdf);
+  return pdfToLifeCsvFromDocument(pdf, generation);
 }
 
 // ─── Zelfstandige HTML-export ─────────────────────────────────────────────────
@@ -1528,7 +1571,9 @@ async function printSelectedPdf() {
     setText('exportPdfLabel', msg('pdfBusy'));
     document.body.classList.add('pdfExportBusy','pdfPrintPreparing');
     root = document.createElement('div'); root.className = 'pdfExportRoot pdfLifeExportRoot';
+    const generation = lifeReportGeneration;
     await buildLifePdfPages(root, selected);
+    if (generation !== lifeReportGeneration) return finish();
     const pages = Array.from(root.querySelectorAll('.pdfTestPage'));
     if (!pages.length) throw new Error('PDF: geen pagina’s aangemaakt.');
     lifePrintCleanup = finish;

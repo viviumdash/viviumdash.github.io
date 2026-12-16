@@ -584,12 +584,14 @@ function resolveBlockExportTarget(button) {
   return { block, title: block?.querySelector('.catTitle,h3,h2,.view360AnalysisTitle h3')?.innerText || 'dashboard_blok' };
 }
 async function exportBlockAsImage(button, mode) {
+  const generation = pdfImportGeneration;
   const targetInfo = resolveBlockExportTarget(button);
   const block = targetInfo.block;
   if (!block) return;
   const cleanup = targetInfo.before ? targetInfo.before() : null;
   try {
     const canvas = await renderBlockToCanvas(block);
+    if (generation !== pdfImportGeneration) return;
     const filename = `dashboard_${safeFilePart(targetInfo.title)}.png`;
     if (mode === 'copy') {
       if (!navigator.clipboard || !window.ClipboardItem) {
@@ -597,6 +599,7 @@ async function exportBlockAsImage(button, mode) {
         return;
       }
       canvas.toBlob(async blob => {
+        if (generation !== pdfImportGeneration) return;
         try {
           await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
         } catch (err) {
@@ -1024,21 +1027,91 @@ $('multiImportFiles').addEventListener('click', event => {
   pendingPdfSources.splice(Number(button.dataset.removeSource), 1);
   renderPendingPdfSources();
 });
-$('multiImportCancel').addEventListener('click', () => {
-  ++pdfImportGeneration;
-  pendingPdfBusy = false;
+// Only the live dashboard has a transient report. Saved HTML owns its embedded data.
+const emptyPieCards = ['productionPieCard', 'portfolioPieCard'].map(id => $(id).cloneNode(true));
+let activePdfTask = null;
+function clearPendingImport() {
+  if (activePdfTask) {
+    const task = activePdfTask;
+    activePdfTask = null;
+    task.destroy().catch(() => {});
+  }
+  pendingPdfBusy = pendingPdfSingleImport = false;
   pendingPdfSources = [];
   $('multiImportPanel').classList.add('hidden');
+  $('multiImportPanel').setAttribute('aria-busy', 'false');
+  $('multiImportName').value = '';
+  for (const id of ['multiImportFiles', 'multiImportMessage', 'multiImportTypeWarning']) $(id).replaceChildren();
+}
+function clearCustomerData() {
+  customerReportSnapshot = null;
+  const dialog = $('customerTopDialog');
+  if (dialog?.open) dialog.close();
+  dialog?.remove();
+  document.body.classList.remove('customerTopOpen');
+}
+function clearReportData() {
+  printPdfCleanup?.();
+  document.querySelectorAll('.pdfExportRoot').forEach(root => root.remove());
+  clearCustomerData();
+  lastData = lastKpiContext = dashboardCurrentPeriod = dashboardPreviousPeriod = null;
+  csvResult = '';
+  reportSources = [];
+  brokerInfo = { label: '', number: '', name: '' };
+  productionPieState = { segments: [], total: 0 };
+  pendingCategoryExpansion.clear();
+  view360OpenSubcategories.clear();
+  view360ClosedBlocks.clear();
+  resetDashboardSectionRendering();
+  $('dashboardToolbarHome').appendChild($('dashboardToolbar'));
+  for (const id of ['dashboard','exportPdfWrap','exportHtmlBtn','brokerInfo','importControl','reportSources']) {
+    $(id)?.classList.add('hidden');
+  }
+  setPdfOptionsOpen(false);
+  for (const id of ['reportSources','importControl','brokerInfoLabel','brokerName','brokerPeriod',
+    'topCompactSummary','kpis','insightSummary','prodBarTooltip','view360BrokerInline','view360Content',
+    'prodGrouped','vervalGrouped','progGrouped','schadeGrouped','portefeuilleCharts','kpiOverviewGroups',
+    'categoryDetails','prodSub','vervalSub','progSub','schadeSub','portefeuilleSub','detailSub']) {
+    $(id)?.replaceChildren();
+  }
+  updateSectionPeriodInline(null, null);
+  // Drop canvas buffers, chart state and mouse handlers together.
+  for (const card of emptyPieCards) $(card.id).replaceWith(card.cloneNode(true));
+  $('fileName').textContent = multiText('Geen bestand geselecteerd', 'Aucun fichier sélectionné');
+  setTopInfoCollapsed(false);
+  setStatus(msg('noPdf'));
+}
+function discardSession() {
+  ++pdfImportGeneration;
+  $('pdfFile').value = '';
+  clearPendingImport();
+  clearReportData();
+}
+if (!window.NONLIFE_STANDALONE) {
+  window.addEventListener('pagehide', discardSession);
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) discardSession();
+    else if (!pdfImportGeneration) {
+      $('pdfFile').value = '';
+      $('multiImportName').value = '';
+    }
+  });
+}
+$('multiImportCancel').addEventListener('click', () => {
+  ++pdfImportGeneration;
+  clearPendingImport();
   setStatus(lastData ? msg('success', lastData.length) : msg('noPdf'));
 });
 $('pdfFile').addEventListener('change', async e => {
   const files = Array.from(e.target.files || []);
   if (!files.length) return;
+  e.target.value = '';
   const generation = ++pdfImportGeneration;
+  clearPendingImport();
+  if (files.every(file => /\.xlsx?$/i.test(file.name))) clearCustomerData();
+  else clearReportData();
   if (files.some(file => /\.xlsx?$/i.test(file.name))) {
-    pendingPdfBusy = false;
-    pendingPdfSources = [];
-    $('multiImportPanel').classList.add('hidden');
+
     if (!files.every(file => /\.xlsx?$/i.test(file.name))) {
       setStatus(multiText('Importeer PDF en Excel afzonderlijk.', 'Importez les PDF et les fichiers Excel séparément.'), true);
       return;
@@ -1067,6 +1140,7 @@ $('pdfFile').addEventListener('change', async e => {
       const bytes = await source.file.arrayBuffer();
       // Compare exact bytes as well as metadata, including in local-file browsers without Web Crypto.
       source.bytes = new Uint8Array(bytes);
+      if (generation !== pdfImportGeneration) return;
       const parsed = await pdfToCsv(source.file, generation);
       if (generation !== pdfImportGeneration) return;
       source.data = parseCSV(parsed.csv);
@@ -1084,6 +1158,9 @@ $('pdfFile').addEventListener('change', async e => {
       delete source.file;
     } catch (err) {
       if (generation !== pdfImportGeneration) return;
+      delete source.file;
+      delete source.bytes;
+      delete source.data;
       source.error = err.message;
     }
     if (generation !== pdfImportGeneration) return;
@@ -1092,7 +1169,10 @@ $('pdfFile').addEventListener('change', async e => {
   pendingPdfBusy = false;
   renderPendingPdfSources();
   if (pendingPdfSources.length === 1) {
-    if (pendingPdfSources[0].error) setStatus(msg('error') + pendingPdfSources[0].error, true);
+    if (pendingPdfSources[0].error) {
+      setStatus(msg('error') + pendingPdfSources[0].error, true);
+      clearPendingImport();
+    }
     else commitPendingPdfSources();
   } else {
     setStatus(multiText('Controleer de geselecteerde PDF’s hieronder.', 'Vérifiez les PDF sélectionnés ci-dessous.'));
@@ -1109,8 +1189,6 @@ function commitPendingPdfSources() {
     brokerInfo = sources.length > 1 ? { label: 'functionName', number: '', name: $('multiImportName').value.trim() || multiText('Gezamenlijk rapport', 'Rapport commun') + ` — ${sources.length} PDF’s` } : sources[0].broker;
     csvResult = serializeReportCsv(data, sources);
     pendingCategoryExpansion.clear();
-    viewMode = 'main';
-    view360AnalysisMode = 'main';
     view360OpenSubcategories.clear();
     lastData = data;
     $('fileName').textContent = sources.map(s => s.name).join(' · ');
@@ -1119,8 +1197,7 @@ function commitPendingPdfSources() {
     setTopInfoCollapsed(true);
     $('exportHtmlBtn')?.classList.remove('hidden');
     $('exportPdfWrap').classList.remove('hidden');
-    $('multiImportPanel').classList.add('hidden');
-    pendingPdfSources = [];
+    clearPendingImport();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   } catch (err) {
     ({ lastData, csvResult, brokerInfo, reportSources, dashboardCurrentPeriod, dashboardPreviousPeriod } = previous);
@@ -1128,10 +1205,10 @@ function commitPendingPdfSources() {
     if (lastData) {
       try { build(lastData); } catch (restoreError) { console.error(restoreError); }
     } else {
-      $('dashboard').classList.add('hidden');
+      clearReportData();
     }
     $('multiImportMessage').textContent = err.message;
-    if (pendingPdfSources.length === 1) setStatus(msg('error') + err.message, true);
+    if (pendingPdfSources.length === 1) { clearPendingImport(); setStatus(msg('error') + err.message, true); }
   }
 }
 $('multiImportBuild').addEventListener('click', commitPendingPdfSources);
@@ -1286,16 +1363,29 @@ function renderBrokerInfo() {
 }
 
 async function pdfToCsv(file, generation = pdfImportGeneration) {
-  let sourceBroker = { label: '', number: '', name: '' };
+
   const buffer = await file.arrayBuffer();
-  const pdf = await pdfjsLib.getDocument(new Uint8Array(buffer)).promise;
+  if (generation !== pdfImportGeneration) return null;
+  const task = pdfjsLib.getDocument({data: new Uint8Array(buffer), isEvalSupported: false});
+  activePdfTask = task;
+  try {
+    return await extractPdfRows(await task.promise, generation);
+  } finally {
+    if (activePdfTask === task) {
+      activePdfTask = null;
+      await task.destroy();
+    }
+  }
+}
+
+async function extractPdfRows(pdf, generation) {
+  let sourceBroker = { label: '', number: '', name: '' };
   let fullCsvRows = [];
   fullCsvRows.push("Type,Hoofdcategorie,Subcategorie,Periode,Aantal Prod,Premie Prod,Aantal Verval,Premie Verval,Verval Klant,Verval Mij,Transformatie,Aantal Progr,Premie Progr,Portefeuille,Uitgegeven Premie,Verdiende Premie,Aantal Schades,Schadelast,S/P %,Afgetopte Schadelast,S/P Afgetopt %");
 
   let currentCategory = "";
   let currentSubCategory = "";
 
-  try {
   for (let p = 1; p <= pdf.numPages; p++) {
     const page = await pdf.getPage(p);
     const textContent = await page.getTextContent();
@@ -1360,7 +1450,7 @@ async function pdfToCsv(file, generation = pdfImportGeneration) {
       }
     });
   }
-  } finally { await pdf.destroy(); }
+
   if (fullCsvRows.length < 2) throw new Error(currentLang === 'fr' ? 'PDF ne contient pas de couche de texte. Utilisez uniquement les chiffres clés téléchargés depuis Salesforce.' : 'PDF bevat geen tekstlaag. Gebruik enkel de kerncijfers gedownload vanuit salesforce.');
   return { csv: fullCsvRows.join("\n"), broker: sourceBroker };
 }
@@ -2030,7 +2120,9 @@ async function printSelectedPdf() {
 
     root = document.createElement('div');
     root.className = 'pdfExportRoot';
+    const report = lastData;
     await buildSelectedPdfPages(root, selected, items);
+    if (report !== lastData) return finish();
 
     printPdfCleanup = finish;
     window.addEventListener('afterprint', finish, { once: true });
@@ -2332,20 +2424,30 @@ function totalNumber(row, field, cellIndex) {
   if (row && row._cells && row._cells[cellIndex] !== undefined) return n(row._cells[cellIndex]);
   return byName;
 }
-function yoy(oldv, newv) { return oldv ? ((newv - oldv) / Math.abs(oldv)) * 100 : (newv ? 100 : 0) }
+// Zonder basis is de evolutie een bedrag of aantal, geen percentage.
+function yoy(oldv, newv) {
+  return Number(oldv) ? ((newv - oldv) / Math.abs(oldv)) * 100 : Number(newv) || 0;
+}
+function fromZero(previous, change) {
+  return Number(previous) === 0 && change !== 0;
+}
+function changeText(change, previous, type = 'money') {
+  if (!fromZero(previous, change)) return change === 0 ? '0%' : signedPct(change);
+  return (change > 0 ? '+' : '-') + fmt(Math.abs(change), type);
+}
 function ppDelta(oldv, newv) { return n(newv) - n(oldv) }
 function signedPointDelta(d) { return `${d >= 0 ? '+' : ''}${pct.format(d)}% ptn`; }
 function cls(v, invert = false) { const x = invert ? -v : v; return x > 0 ? 'pos' : x < 0 ? 'neg' : 'neu' }
 function fmt(v, type) { if (type === 'money') return euro.format(v); if (type === 'pct') return pct.format(v) + '%'; return num.format(v) }
-function pctText(v, invert = false) { return `<span class="${cls(v, invert)}">${v >= 0 ? '+' : ''}${pct.format(v)}%</span>` }
+function pctText(v, previous, invert = false) { return `<span class="${cls(v, invert)}">${changeText(v, previous)}</span>` }
 function deltaHtml(d, oldVal, prevP, type, invert = false) {
   const prevFmt = fmt(oldVal, type);
-  return `<div class="delta ${cls(d, invert)}">${type === 'pct' ? signedPointDelta(d) : `${d >= 0 ? '+' : ''}${pct.format(d)}%`} ${msg('vs')} ${fmtPeriod(prevP)} <span style="opacity:.7">(${prevFmt})</span></div>`;
+  return `<div class="delta ${cls(d, invert)}">${type === 'pct' ? signedPointDelta(d) : changeText(d, oldVal, type)} ${msg('vs')} ${fmtPeriod(prevP)} <span style="opacity:.7">(${prevFmt})</span></div>`;
 }
 
-function barDeltaTextHtml(oldVal, newVal, invert = false) {
+function barDeltaTextHtml(oldVal, newVal, type, invert = false) {
   const d = yoy(Number(oldVal) || 0, Number(newVal) || 0);
-  return `<span class="barValueDelta ${cls(d, invert)}">${d >= 0 ? '+' : ''}${pct.format(d)}%</span>`;
+  return `<span class="barValueDelta ${cls(d, invert)}">${changeText(d, oldVal, type)}</span>`;
 }
 function barAbsolutePctDeltaTextHtml(oldVal, newVal, invert = false) {
   const d = ppDelta(oldVal, newVal);
@@ -2596,7 +2698,7 @@ function movementText(x, valueType = 'money') {
   if (valueType === 'pct') {
     return `<span class="insightStrong">${esc(x.label)}</span> (${pct.format(x.oldVal)}% > ${pct.format(x.newVal)}%)`;
   }
-  return `<span class="insightStrong">${esc(x.label)}</span> (${signedPct(x.d)})`;
+  return `<span class="insightStrong">${esc(x.label)}</span> (${changeText(x.d, x.oldVal)})`;
 }
 function movementNames(items, valueType = 'money') {
   return joinInsightParts(items.map(x => movementText(x, valueType)));
@@ -2642,7 +2744,7 @@ function moneySeverityGroups(items, mode, opts = {}) {
   const relevant = materialItems(items, { ...opts, disableMaterial: true }).filter(x => {
     const movement = x.d || 0;
     const isMatch = mode === 'good' ? (lowerBetter ? movement < 0 : movement > 0) : (lowerBetter ? movement > 0 : movement < 0);
-    return isMatch && Math.abs(movement) >= minPct;
+    return !fromZero(x.oldVal, movement) && isMatch && Math.abs(movement) >= minPct;
   }).sort((a, b) => Math.abs(b.d || 0) - Math.abs(a.d || 0));
   return {
     light: relevant.filter(x => Math.abs(x.d || 0) <= 5),
@@ -2656,6 +2758,10 @@ function moneySeverityGroups(items, mode, opts = {}) {
 function moneySeverityText(items, mode, opts = {}) {
   const groups = moneySeverityGroups(items, mode, opts);
   const parts = [];
+  // Een verandering vanaf nul valt buiten de procentuele drempels.
+  const starts = items.filter(x => fromZero(x.oldVal, x.d) &&
+    (opts.lowerBetter ? x.d < 0 : x.d > 0) === (mode === 'good'));
+  if (starts.length) parts.push((currentLang === 'fr' ? 'À partir de zéro : ' : 'Vanaf nul bij ') + movementNames(starts, 'money') + '.');
   const metric = opts.metric || (opts.lowerBetter ? 'verval' : 'productie');
   const add = (bucket, nlLabel, frLabel) => {
     if (!bucket.length) return;
@@ -2690,7 +2796,7 @@ function executiveMoneyText(label, prev, curr, d, items, opts = {}) {
     const watch = badText
       ? badText
       : `Aucun mouvement moins positif marque ne ressort par branche.`;
-    return `${label} ${verb} a <span class="insightStrong">${euro.format(curr)}</span> (<span class="${cls(d, lowerBetter)}">${signedPct(d)}</span> vs ${euro.format(prev)} en ${fmtPeriod(opts.prevP || 'periode precedente')}). ${driver} ${watch}`;
+    return `${label} ${verb} a <span class="insightStrong">${euro.format(curr)}</span> (<span class="${cls(d, lowerBetter)}">${changeText(d, prev)}</span> vs ${euro.format(prev)} en ${fmtPeriod(opts.prevP || 'periode precedente')}). ${driver} ${watch}`;
   }
   const verb = neutral ? 'blijft stabiel' : lowerBetter ? (d < 0 ? 'daalt' : 'stijgt') : (d > 0 ? 'groeit' : 'daalt');
   const driver = goodText
@@ -2699,7 +2805,7 @@ function executiveMoneyText(label, prev, curr, d, items, opts = {}) {
   const watch = badText
     ? badText
     : `Er is geen uitgesproken minder positieve beweging per tak.`;
-  return `${label} ${verb} naar <span class="insightStrong">${euro.format(curr)}</span> (<span class="${cls(d, lowerBetter)}">${signedPct(d)}</span> vs ${euro.format(prev)} in ${fmtPeriod(opts.prevP || 'vorige periode')}). ${driver} ${watch}`;
+  return `${label} ${verb} naar <span class="insightStrong">${euro.format(curr)}</span> (<span class="${cls(d, lowerBetter)}">${changeText(d, prev)}</span> vs ${euro.format(prev)} in ${fmtPeriod(opts.prevP || 'vorige periode')}). ${driver} ${watch}`;
 }
 function executivePctText(label, prev, curr, d, items, opts = {}) {
   const lowerBetter = opts.lowerBetter ?? true;
@@ -2743,14 +2849,19 @@ function trendBoxesHtml(items, opts = {}) {
   const fallTitle = opts.fallTitle || (currentLang === 'fr' ? 'Baisses' : 'Dalingen');
   const hideDelta = !!opts.hideDelta;
   const noText = opts.noText || (currentLang === 'fr' ? 'Pas de mouvements marqués par branche.' : 'Geen uitgesproken bewegingen per tak.');
-  const relevantItems = materialItems(items, opts);
+  const candidates = materialItems(items, opts);
+  const starts = candidates.filter(x => x.valueType !== 'pct' && fromZero(x.oldVal, x.d));
+  const relevantItems = candidates.filter(x => x.valueType === 'pct' || !fromZero(x.oldVal, x.d));
   const ups = relevantItems.filter(x => movementMagnitude(x, opts) >= threshold).sort((a,b) => movementMagnitude(b, opts) - movementMagnitude(a, opts));
   const downs = relevantItems.filter(x => movementMagnitude(x, opts) <= -threshold).sort((a,b) => movementMagnitude(a, opts) - movementMagnitude(b, opts));
+  // Houd absolute wijzigingen apart van de rangschikking op percentage.
+  ups.push(...starts.filter(x => x.d > 0));
+  downs.push(...starts.filter(x => x.d < 0));
   const fmtItem = x => x.valueType === 'pct'
     ? `<li><span class="trendCatName"><span class="catMiniIcon">${categoryIcon(x.key)}</span>${esc(x.label)}</span>: <span class="${cls(movementMagnitude(x, opts), lowerBetter)}">${pct.format(x.oldVal)}% &gt; ${pct.format(x.newVal)}%</span></li>`
     : (hideDelta
-      ? `<li><span class="trendCatName"><span class="catMiniIcon">${categoryIcon(x.key)}</span>${esc(x.label)}</span>: <span class="${cls(x.d, lowerBetter)}">${insightValueFmt(x)}</span> (${signedPct(x.d)})</li>`
-      : `<li><span class="trendCatName"><span class="catMiniIcon">${categoryIcon(x.key)}</span>${esc(x.label)}</span>: <span class="${cls(x.d, lowerBetter)}">${signedPct(x.d)}</span> (${insightValueFmt(x)})</li>`);
+      ? `<li><span class="trendCatName"><span class="catMiniIcon">${categoryIcon(x.key)}</span>${esc(x.label)}</span>: <span class="${cls(x.d, lowerBetter)}">${insightValueFmt(x)}</span> (${changeText(x.d, x.oldVal)})</li>`
+      : `<li><span class="trendCatName"><span class="catMiniIcon">${categoryIcon(x.key)}</span>${esc(x.label)}</span>: <span class="${cls(x.d, lowerBetter)}">${changeText(x.d, x.oldVal)}</span> (${insightValueFmt(x)})</li>`);
 
   if (!ups.length && !downs.length) {
     return `<div class="insightTrendBoxes"><div class="insightTrendBox neutral"><h4>• ${currentLang === 'fr' ? 'Stable' : 'Stabiel'}</h4><ul><li>${noText}</li></ul></div></div>`;
@@ -2852,7 +2963,7 @@ function summaryChartHeaderHtml(title, prevP, currP) {
 }
 function summaryComparisonHtml(prev, curr, prevP, currP, type, lowerIsBetter) {
   const d = type === 'pct' ? ppDelta(prev, curr) : yoy(prev, curr);
-  const text = type === 'pct' ? signedPointDelta(Math.abs(d)).replace(/^\+/, '') : pct.format(Math.abs(d)) + '%';
+  const text = type === 'pct' ? signedPointDelta(Math.abs(d)).replace(/^\+/, '') : fromZero(prev, d) ? fmt(Math.abs(d), type) : pct.format(Math.abs(d)) + '%';
   const arrow = d > 0 ? '↑' : d < 0 ? '↓' : '→';
   return `<span class="summaryComparison ${cls(d, lowerIsBetter)}" title="${esc(fmtPeriod(currP) + ' ' + msg('vs') + ' ' + fmtPeriod(prevP))}">${arrow} ${text}</span>`;
 }
@@ -3505,8 +3616,8 @@ function view360HistoryHtml(data, item, periods, cfg) {
   const title = currentLang === 'fr' ? 'Annees completes' : 'Volledige jaren';
   const rows = values.map((x, i) => {
     const previous = i > 0 ? values[i - 1].value : null;
-    const delta = previous ? (cfg.type === 'pct' ? ppDelta(previous, x.value) : yoy(previous, x.value)) : null;
-    const deltaText = cfg.type === 'pct' ? signedPointDelta(delta) : `${delta >= 0 ? '+' : ''}${pct.format(delta)}%`;
+    const delta = previous !== null ? (cfg.type === 'pct' ? ppDelta(previous, x.value) : yoy(previous, x.value)) : null;
+    const deltaText = cfg.type === 'pct' ? signedPointDelta(delta) : changeText(delta, previous, cfg.type || 'money');
     const deltaHtml = delta === null ? `<span></span>` : `<span class="view360HistoryDelta ${cls(delta, !!cfg.invert)}">${deltaText}</span>`;
     return `<div class="view360HistoryRow"><span class="view360HistoryYear">${esc(fullYearLabel(x.period))}</span><span class="view360HistoryAmount">${fmt(x.value, cfg.type || 'money')}</span>${deltaHtml}</div>`;
   }).join('');
@@ -3704,8 +3815,8 @@ function view360MetricFormat(value, metric) {
 function view360MetricDelta(oldValue, newValue, metric) {
   return metric.type === 'pct' ? ppDelta(oldValue, newValue) : yoy(oldValue, newValue);
 }
-function view360DeltaText(delta, metric) {
-  return metric.type === 'pct' ? signedPointDelta(delta) : signedPct(delta);
+function view360DeltaText(delta, metric, previous) {
+  return metric.type === 'pct' ? signedPointDelta(delta) : changeText(delta, previous);
 }
 function view360EvolutionNoun(delta, metric) {
   const isBetter = metric?.invert ? delta < 0 : delta > 0;
@@ -3735,8 +3846,8 @@ function view360MetricTitle(metric) {
   const title = String(metric?.title || '');
   return title.replace(/\bs\/p\b/gi, 'S/P');
 }
-function view360PctHtml(delta, metric) {
-  return `<span class="view360AnalysisPct ${cls(delta, metric?.invert)}">${view360DeltaText(delta, metric)}</span>`;
+function view360PctHtml(delta, metric, previous) {
+  return `<span class="view360AnalysisPct ${cls(delta, metric?.invert)}">${view360DeltaText(delta, metric, previous)}</span>`;
 }
 function view360KmoAnalysisText(data, metric, prevP, currP, fullYears, row, config) {
   const years = fullYears.map(period => ({ period, value: view360KmoValue(data, row, period, metric) }));
@@ -3757,16 +3868,16 @@ function view360KmoAnalysisText(data, metric, prevP, currP, fullYears, row, conf
   const periodMovement = view360Movement(periodDelta);
   const hasPeriodTrend = Math.abs(periodDelta) >= 0.05;
   if (currentLang === 'fr') {
-    const yearPart = oldest && newest ? `${esc(metric.title)} ${esc(rowText)} ${esc(verb(yearDelta))} de ${view360MetricFormat(oldest.value, metric)} en ${esc(fullYearLabel(oldest.period))} à ${view360MetricFormat(newest.value, metric)} en ${esc(fullYearLabel(newest.period))}. ${esc(view360EvolutionNoun(yearDelta, metric))} de ${view360PctHtml(yearDelta, metric)} sur trois ans. ` : '';
-    const currentPart = `Ultimo ${esc(fmtPeriod(currP))}, la ${esc(textMetric)} affiche ${view360MetricFormat(curr, metric)} vs ${view360MetricFormat(prev, metric)} en ${esc(fmtPeriod(prevP))} (${view360PctHtml(periodDelta, metric)}).`;
+    const yearPart = oldest && newest ? `${esc(metric.title)} ${esc(rowText)} ${esc(verb(yearDelta))} de ${view360MetricFormat(oldest.value, metric)} en ${esc(fullYearLabel(oldest.period))} à ${view360MetricFormat(newest.value, metric)} en ${esc(fullYearLabel(newest.period))}. ${esc(view360EvolutionNoun(yearDelta, metric))} de ${view360PctHtml(yearDelta, metric, oldest.value)} sur trois ans. ` : '';
+    const currentPart = `Ultimo ${esc(fmtPeriod(currP))}, la ${esc(textMetric)} affiche ${view360MetricFormat(curr, metric)} vs ${view360MetricFormat(prev, metric)} en ${esc(fmtPeriod(prevP))} (${view360PctHtml(periodDelta, metric, prev)}).`;
     const periodTrend = hasPeriodTrend ? ` Une tendance à la ${esc(periodMovement)} par rapport à la même période de l'année précédente.` : '';
     const contrast = `${periodTrend}`;
     return `${yearPart}${currentPart}${contrast}`;
   }
   const metricText = view360MetricTitle(metric);
   const evolutionNoun = view360EvolutionNoun(yearDelta, metric);
-  const yearPart = oldest && newest ? `${esc(metricText)} ${esc(rowText)} ${esc(verb(yearDelta))} van ${view360MetricFormat(oldest.value, metric)} in ${esc(fullYearLabel(oldest.period))} naar ${view360MetricFormat(newest.value, metric)} in ${esc(fullYearLabel(newest.period))}. ${esc(evolutionNoun.charAt(0).toUpperCase() + evolutionNoun.slice(1))} met ${view360PctHtml(yearDelta, metric)} over drie jaar. ` : '';
-  const currentPart = `Ultimo ${esc(fmtPeriod(currP))} staat ${esc(textMetric)} op ${view360MetricFormat(curr, metric)} vs ${view360MetricFormat(prev, metric)} in ${esc(fmtPeriod(prevP))} (${view360PctHtml(periodDelta, metric)}).`;
+  const yearPart = oldest && newest ? `${esc(metricText)} ${esc(rowText)} ${esc(verb(yearDelta))} van ${view360MetricFormat(oldest.value, metric)} in ${esc(fullYearLabel(oldest.period))} naar ${view360MetricFormat(newest.value, metric)} in ${esc(fullYearLabel(newest.period))}. ${esc(evolutionNoun.charAt(0).toUpperCase() + evolutionNoun.slice(1))} met ${view360PctHtml(yearDelta, metric, oldest.value)} over drie jaar. ` : '';
+  const currentPart = `Ultimo ${esc(fmtPeriod(currP))} staat ${esc(textMetric)} op ${view360MetricFormat(curr, metric)} vs ${view360MetricFormat(prev, metric)} in ${esc(fmtPeriod(prevP))} (${view360PctHtml(periodDelta, metric, prev)}).`;
   const periodTrend = hasPeriodTrend ? ` Een ${esc(view360MovementAdj(periodDelta))} trend tegenover zelfde periode vorig jaar.` : '';
   const contrast = `${periodTrend}`;
   return `${yearPart}${currentPart}${contrast}`;
@@ -3802,8 +3913,8 @@ function view360KmoSparklineHtml(values, metric) {
   const deltaPills = points.slice(0, -1).map((p, i) => {
     const nextPoint = points[i + 1];
     const delta = view360MetricDelta(p.value || 0, nextPoint?.value || 0, metric);
-    const text = view360DeltaText(delta, metric);
-    const pillWidth = metric.type === 'pct' ? 74 : 62;
+    const text = view360DeltaText(delta, metric, p.value);
+    const pillWidth = metric.type === 'pct' ? 74 : Math.max(62, text.length * 7 + 12);
     const pillHeight = 19;
     const x = ((p.x + nextPoint.x) / 2) - pillWidth / 2;
     const y = bottomBaseline - 13.2;
@@ -3834,7 +3945,7 @@ function view360KmoMetricHtml(data, metric, prevP, currP, fullYears, row, config
   const label = `<span>${esc(view360KmoMetricLabel(metric))}</span><span class="kpi-period">ULT. ${esc(fmtPeriod(currP))}</span>`;
   const deltaLine = metric.type === 'pct'
     ? `${periodDelta >= 0 ? '+' : ''}${pct.format(periodDelta)}% ${msg('vs')} ${fmtPeriod(prevP)} (${pct.format(n(prev))}%)`
-    : `${periodDelta >= 0 ? '+' : ''}${pct.format(periodDelta)}% ${msg('vs')} ${fmtPeriod(prevP)} (${fmt(prev, 'money')})`;
+    : `${changeText(periodDelta, prev)} ${msg('vs')} ${fmtPeriod(prevP)} (${fmt(prev, 'money')})`;
   return `<div class="view360AnalysisMetric ${esc(metric.key)}">
     <div class="label">${label}</div>
     <div class="value">${view360MetricFormat(curr, metric)}</div>
@@ -4167,7 +4278,7 @@ function kpiCardsHtml(items, prevP, currP, options = {}) {
     if (x.type === 'detail-combo') {
       const d = yoy(x.o, x.v);
       const spCapLabel = currentLang === 'fr' ? msg('spAfgetopt') : 'afget.';
-      return `${openCard}<div class="label">${label}</div><div class="value">${fmt(x.v, 'money')}</div><div class="delta ${cls(d, false)}">${d >= 0 ? '+' : ''}${pct.format(d)}% ${msg('vs')} ${kpiComparisonPeriod(prevP)} (${fmt(x.o, 'money')})</div><div class="delta neu">S/P ${pct.format(x.sp)}% · ${spCapLabel} ${pct.format(x.spCap)}%</div>${kpiCompareHtml(x, prevP, currP)}</div>`;
+      return `${openCard}<div class="label">${label}</div><div class="value">${fmt(x.v, 'money')}</div><div class="delta ${cls(d, false)}">${changeText(d, x.o)} ${msg('vs')} ${kpiComparisonPeriod(prevP)} (${fmt(x.o, 'money')})</div><div class="delta neu">S/P ${pct.format(x.sp)}% · ${spCapLabel} ${pct.format(x.spCap)}%</div>${kpiCompareHtml(x, prevP, currP)}</div>`;
     }
 
     const d = x.type === 'pct' ? ppDelta(x.o, x.v) : yoy(x.o, x.v);
@@ -4178,7 +4289,7 @@ function kpiCardsHtml(items, prevP, currP, options = {}) {
     const showPreviousAmount = x.compareAmountMode === 'previous';
     const amountText = showPreviousAmount ? fmt(x.o, x.type) : (x.dynamicCategory ? fmt(amountDelta, x.type) : fmt(x.o, x.type));
     const amountPrefix = (!showPreviousAmount && x.dynamicCategory && amountDelta > 0) ? '+' : '';
-    return `${openCard}<div class="label">${label}</div><div class="value">${fmt(x.v, x.type)}</div><div class="delta ${cls(d, x.invert)}">${d >= 0 ? '+' : ''}${pct.format(d)}% ${msg('vs')} ${kpiComparisonPeriod(prevP)} <span style="opacity:.7">(${amountPrefix}${amountText})</span></div>${compareHtml}</div>`;
+    return `${openCard}<div class="label">${label}</div><div class="value">${fmt(x.v, x.type)}</div><div class="delta ${cls(d, x.invert)}">${changeText(d, x.o, x.type)} ${msg('vs')} ${kpiComparisonPeriod(prevP)} <span style="opacity:.7">(${amountPrefix}${amountText})</span></div>${compareHtml}</div>`;
   }).join('');
 }
 
@@ -4279,7 +4390,7 @@ function barCompareHtml(labels, a, b, la, lb, type, color, parentCategory = '', 
   if (signed) {
     const max = Math.max(isPct ? 100 : 1, ...a.map(Math.abs), ...b.map(Math.abs));
     return '<div class="bars">' + labels.map((label, i) => {
-      const delta = options.showDelta ? (options.absolutePctDelta ? barAbsolutePctDeltaTextHtml(a[i], b[i], !!options.invertDelta) : barDeltaTextHtml(a[i], b[i], !!options.invertDelta)) : '';
+      const delta = options.showDelta ? (options.absolutePctDelta ? barAbsolutePctDeltaTextHtml(a[i], b[i], !!options.invertDelta) : barDeltaTextHtml(a[i], b[i], type, !!options.invertDelta)) : '';
       const line = (period, value, periodClass, difference = '') => {
         const threshold = spThresholdForLabel(label, parentCategory);
         const valueClass = isPct ? spValueClass(value, threshold, label) : '';
@@ -4302,7 +4413,7 @@ function barCompareHtml(labels, a, b, la, lb, type, color, parentCategory = '', 
     };
     return `<div class="bars">` + labels.map((l, i) => {
       const threshold = spThresholdForLabel(l, parentCategory);
-      const delta = options.showDelta ? (options.absolutePctDelta ? barAbsolutePctDeltaTextHtml(a[i], b[i], !!options.invertDelta) : barDeltaTextHtml(a[i], b[i], !!options.invertDelta)) : '';
+      const delta = options.showDelta ? (options.absolutePctDelta ? barAbsolutePctDeltaTextHtml(a[i], b[i], !!options.invertDelta) : barDeltaTextHtml(a[i], b[i], type, !!options.invertDelta)) : '';
       return `<div class="barrow"><div class="barlabel">${l}</div><div class="bararea">${line(lb, b[i], 'currPeriod', threshold, l)}${line(la, a[i], 'prevPeriod', threshold, l, delta)}</div></div>`;
     }).join('') + `</div>`;
   }
@@ -4310,7 +4421,7 @@ function barCompareHtml(labels, a, b, la, lb, type, color, parentCategory = '', 
   // Standaard: relatief tov maximum
   const max = Math.max(1, ...a.map(Math.abs), ...b.map(Math.abs));
   return `<div class="bars">` + labels.map((l, i) => {
-    const delta = options.showDelta ? (options.absolutePctDelta ? barAbsolutePctDeltaTextHtml(a[i], b[i], !!options.invertDelta) : barDeltaTextHtml(a[i], b[i], !!options.invertDelta)) : '';
+    const delta = options.showDelta ? (options.absolutePctDelta ? barAbsolutePctDeltaTextHtml(a[i], b[i], !!options.invertDelta) : barDeltaTextHtml(a[i], b[i], type, !!options.invertDelta)) : '';
     return `<div class="barrow"><div class="barlabel">${l}</div><div class="bararea">` +
     `<div class="barline"><div class="period">${fmtPeriod(lb)}</div><div class="track"><div class="fill currPeriod" style="width:${Math.abs(b[i]) / max * 100}%"></div></div><div class="barDeltaSlot"></div><div class="value">${fmt(b[i], type)}</div></div>` +
     `<div class="barline"><div class="period">${fmtPeriod(la)}</div><div class="track"><div class="fill prevPeriod" style="width:${Math.abs(a[i]) / max * 100}%"></div></div><div class="barDeltaSlot">${delta}</div><div class="value">${fmt(a[i], type)}</div></div>` +
@@ -4362,12 +4473,12 @@ function barCompareHtmlWithPreviousYears(labels, a, b, la, lb, type, color, pare
   const max = Math.max(isPct ? 100 : 1, ...a.map(Math.abs), ...b.map(Math.abs), ...previousYears.flatMap(x => x.values.map(v => Math.abs(v || 0))));
   const signed = [...a, ...b, ...previousYears.flatMap(year => year.values)].some(value => value < 0);
   return `<div class="bars">` + labels.map((l, i) => {
-    const delta = options?.showDelta ? (options.absolutePctDelta ? barAbsolutePctDeltaTextHtml(a[i], b[i], !!options.invertDelta) : barDeltaTextHtml(a[i], b[i], !!options.invertDelta)) : '';
+    const delta = options?.showDelta ? (options.absolutePctDelta ? barAbsolutePctDeltaTextHtml(a[i], b[i], !!options.invertDelta) : barDeltaTextHtml(a[i], b[i], type, !!options.invertDelta)) : '';
     const yearLines = previousYears.map((year, yearIndex) => {
       const value = Number(year.values[i]) || 0;
       const previous = yearIndex > 0 ? Number(previousYears[yearIndex - 1].values[i]) || 0 : null;
-      const yearDelta = previous ? (isPct || options?.absolutePctDelta ? ppDelta(previous, value) : yoy(previous, value)) : null;
-      const yearDeltaText = isPct || options?.absolutePctDelta ? signedPointDelta(yearDelta) : `${yearDelta >= 0 ? '+' : ''}${pct.format(yearDelta)}%`;
+      const yearDelta = previous !== null ? (isPct || options?.absolutePctDelta ? ppDelta(previous, value) : yoy(previous, value)) : null;
+      const yearDeltaText = isPct || options?.absolutePctDelta ? signedPointDelta(yearDelta) : changeText(yearDelta, previous, type);
       const yearDeltaHtml = yearDelta === null ? '' : `<span class="previousYearsDelta ${cls(yearDelta, !!options?.invertDelta)}">${yearDeltaText}</span>`;
       return `<div class="barline previousYearLine"><div class="period">${esc(fmtPeriod(year.period))}</div>${comparisonTrackHtml(value, max, signed)}<div class="barDeltaSlot">${yearDeltaHtml}</div><div class="value">${fmt(value, type)}</div></div>`;
     }).reverse().join('');
@@ -4786,7 +4897,7 @@ function portfolioPeriodComparisonBars(data, key, prevP, currP) {
     if (i < yearItems.length - 1) {
       const d = yoy(yearItems[i].value, yearItems[i + 1].value);
       const amountDelta = yearItems[i + 1].value - yearItems[i].value;
-      barsWithDeltas.push(`<div class="portfolioCompareDelta ${cls(d)}"><span>${d >= 0 ? '+' : ''}${pct.format(d)}%</span><small>€ ${amountDelta >= 0 ? '+' : ''}${num.format(amountDelta)}</small></div>`);
+      barsWithDeltas.push(`<div class="portfolioCompareDelta ${cls(d)}">${fromZero(yearItems[i].value, d) ? '' : `<span>${d >= 0 ? '+' : ''}${pct.format(d)}%</span>`}<small>€ ${amountDelta >= 0 ? '+' : ''}${num.format(amountDelta)}</small></div>`);
     }
   });
 
@@ -4795,7 +4906,7 @@ function portfolioPeriodComparisonBars(data, key, prevP, currP) {
   const periodDeltaY = Math.round(10 + currH * 1.15);
   if (yearItems.length) {
     const amountDelta = currVal - prevVal;
-    barsWithDeltas.push(`<div class="portfolioCompareDelta periodComparisonDelta ${cls(periodDelta)}" style="--period-delta-y:${periodDeltaY}px"><span>${periodDelta >= 0 ? '+' : ''}${pct.format(periodDelta)}%</span><small>€ ${amountDelta >= 0 ? '+' : ''}${num.format(amountDelta)}</small></div>`);
+    barsWithDeltas.push(`<div class="portfolioCompareDelta periodComparisonDelta ${cls(periodDelta)}" style="--period-delta-y:${periodDeltaY}px">${fromZero(prevVal, periodDelta) ? '' : `<span>${periodDelta >= 0 ? '+' : ''}${pct.format(periodDelta)}%</span>`}<small>€ ${amountDelta >= 0 ? '+' : ''}${num.format(amountDelta)}</small></div>`);
   }
   barsWithDeltas.push(`<div class="portfolioCompareBarCol">
     <div class="portfolioBarValue">${euro.format(currVal)}<small>${esc(fmtPeriod(currP))}</small></div>
@@ -4826,7 +4937,7 @@ function portfolioAmountSummary(prevP, currP, prevVal, currVal) {
   return `<div class="portfolioAmounts">
     <div class="portfolioAmountItem"><b>${esc(kpiComparisonPeriod(prevP))}</b><span>${euro.format(prevVal)}</span></div>
     <div class="portfolioAmountItem"><b>${esc(kpiComparisonPeriod(currP))}</b><span>${euro.format(currVal)}</span></div>
-    <div class="portfolioDeltaBubble ${bubbleClass}"><b>Delta</b><span>${signedEuroValue(delta)} (${d >= 0 ? '+' : ''}${pct.format(d)}%)</span></div>
+    <div class="portfolioDeltaBubble ${bubbleClass}"><b>Delta</b><span>${signedEuroValue(delta)}${fromZero(prevVal, d) ? '' : ` (${d >= 0 ? '+' : ''}${pct.format(d)}%)`}</span></div>
   </div>`;
 }
 function attachPortfolioBarHover(root = $('portefeuilleCharts')) {
@@ -5500,7 +5611,7 @@ function renderProgressWaterfall(data, currP, prevP = '') {
     const d = yoy(prevRaw, currRaw);
     const diff = currRaw - prevRaw;
     const c = invert ? cls(-diff) : cls(diff);
-    return `<div class="pieLegendItem"><span class="pieSwatch" style="background:${color}"></span><div class="pieLegendName">${esc(label)}<span class="pieLegendPct">${esc(fmtPeriod(prevP))} → ${esc(fmtPeriod(currP))} · ${d >= 0 ? '+' : ''}${pct.format(d)}%</span></div><div class="pieLegendValue"><span>${signedEuro(currDisplay)}</span><br><span class="${c}">${diff >= 0 ? '+' : '-'}${euro.format(Math.abs(diff))}</span></div></div>`;
+    return `<div class="pieLegendItem"><span class="pieSwatch" style="background:${color}"></span><div class="pieLegendName">${esc(label)}<span class="pieLegendPct">${esc(fmtPeriod(prevP))} → ${esc(fmtPeriod(currP))}${fromZero(prevRaw, d) ? '' : ` · ${d >= 0 ? '+' : ''}${pct.format(d)}%`}</span></div><div class="pieLegendValue"><span>${signedEuro(currDisplay)}</span><br><span class="${c}">${diff >= 0 ? '+' : '-'}${euro.format(Math.abs(diff))}</span></div></div>`;
   };
   const periodItem = (label, color, periodLabel, value) => {
     return `<div class="pieLegendItem"><span class="pieSwatch" style="background:${color}"></span><div class="pieLegendName">${esc(label)}<span class="pieLegendPct">${esc(fmtPeriod(periodLabel))}</span></div><div class="pieLegendValue">${signedEuro(value)}</div></div>`;
@@ -5604,13 +5715,13 @@ function renderProdCat(cat, rows, prevP, currP) {
       <td>${catPillHtml(s, cat)}</td>
       <td>${euro.format(n(a[cols.prodPremie]))}</td>
       <td>${euro.format(n(b[cols.prodPremie]))}</td>
-      <td>${pctText(dProd)}</td>
+      <td>${pctText(dProd, n(a[cols.prodPremie]))}</td>
       <td>${euro.format(n(a[cols.vervalPremie]))}</td>
       <td>${euro.format(n(b[cols.vervalPremie]))}</td>
-      <td>${pctText(dVerval, true)}</td>
+      <td>${pctText(dVerval, n(a[cols.vervalPremie]), true)}</td>
       <td>${euro.format(n(a[cols.progPremie]))}</td>
       <td class="${cls(pr)}">${euro.format(pr)}</td>
-      <td>${pctText(dProg)}</td>
+      <td>${pctText(dProg, n(a[cols.progPremie]))}</td>
     </tr>`;
   }).join('');
 
@@ -5659,7 +5770,7 @@ function renderSchadeCat(cat, rows, prevP, currP) {
       <td>${catPillHtml(s, cat)}</td>
       <td>${euro.format(n(a[cols.schadelast]))}</td>
       <td>${euro.format(n(b[cols.schadelast]))}</td>
-      <td>${pctText(d, true)}</td>
+      <td>${pctText(d, n(a[cols.schadelast]), true)}</td>
       <td class="${spValueClass(n(b[cols.sp]), spThresholdForLabel(s, cat), s)}">${spCompareCell(n(a[cols.sp]), n(b[cols.sp]))}</td>
       <td>${spPointDeltaCell(n(a[cols.sp]), n(b[cols.sp]))}</td>
       <td class="${spValueClass(n(b[cols.spCap]), spThresholdForLabel(s, cat), s)}">${spCompareCell(n(a[cols.spCap]), n(b[cols.spCap]))}</td>

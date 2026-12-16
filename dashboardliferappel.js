@@ -126,9 +126,12 @@ const fmt = n => new Intl.NumberFormat(lang === 'fr' ? 'fr-BE' : 'nl-BE').format
 const money = cents => new Intl.NumberFormat(lang === 'fr' ? 'fr-BE' : 'nl-BE', {style:'currency',currency:'EUR',minimumFractionDigits:0,maximumFractionDigits:0}).format(Math.trunc(cents / 100));
 const pct = n => n == null ? '—' : new Intl.NumberFormat(lang === 'fr' ? 'fr-BE' : 'nl-BE',{maximumFractionDigits:2,minimumFractionDigits:1}).format(n) + '%';
 const colors = ['#0d1473','#ff934c','#007e97','#8064a2','#437bb4','#b65f40','#418d69','#be6a92','#717e2a','#377d91','#a06d18','#6956a3','#4b6c45','#b04c60','#6876bd','#aa7a49','#357e72','#8e6382','#667a8c','#a65e1f'];
-const state = {records:[],pending:null,workbook:null,source:'',sheet:'',tab:'summary',metric:'unweighted',premiumBasis:'unweighted',headlineView:'compact',page:0,
+function newRappelState() {
+  return {records:[],pending:null,workbook:null,source:'',sheet:'',tab:'summary',metric:'unweighted',premiumBasis:'unweighted',headlineView:'compact',page:0,
   filters:{groupId:'',policy:'',type:'',product:'',producer:'',search:''},groupProducts:[],groupProductionTypes:[],detailProducts:[],detailProductionTypes:[],detailFiscal:[],chartModes:{unweighted:'bar',commission:'bar'},
   sorts:{summary:{key:null,direction:'asc'},groups:{key:'unweighted',direction:'desc'},detail:{key:'policy',direction:'asc'}}};
+}
+const state = newRappelState();
 const sections = ['summary','groups','detail'];
 function singleGroupFile(){return state.records[0]?.sourceLayout==='single-group';}
 function visibleSections(){return sections.filter(id=>id!=='groups'||!singleGroupFile()||new Set(state.records.map(r=>r.producer).filter(Boolean)).size>1);}
@@ -365,7 +368,7 @@ function charts(rows) {
 function multiDropdown(key,label,ids,values,open=false) {
   const text=id=>key==='detailFiscal'?t(id):key==='groupId'?groupLabel(id):['groupProductionTypes','detailProductionTypes'].includes(key)?typeLabel(id):id;
   const summary=values.length===1?text(values[0]):values.length?`${values.length} ${t('selected')}`:t('all');
-  return `<div class="life-filter-field"><span>${esc(label)}</span><details class="life-multiselect" id="multi-${key}" ${open?'open':''}><summary>${esc(summary)}<span aria-hidden="true">⌄</span></summary><div class="life-multiselect-options" role="group" aria-label="${esc(label)}"><div class="life-multiselect-tools"><input type="search" data-multi-search="${key}" aria-label="${esc(label)}: ${lang==='fr'?'Rechercher':'Zoeken'}" placeholder="${lang==='fr'?'Rechercher…':'Zoeken…'}"><div><button type="button" class="life-button" data-multi-all="${key}">${t('all')}</button><button type="button" class="life-button" data-multi-clear="${key}">${lang==='fr'?'Effacer la sélection':'Wis selectie'}</button></div></div>${ids.map(id=>`<label><input type="checkbox" data-multi="${key}" value="${esc(id)}" ${values.includes(id)?'checked':''}>${key==='groupId'?groupMarkup(id):`<span>${esc(text(id))}</span>`}</label>`).join('')}</div></details></div>`;
+  return `<div class="life-filter-field"><span>${esc(label)}</span><details class="life-multiselect" id="multi-${key}" ${open?'open':''}><summary>${esc(summary)}<span aria-hidden="true">⌄</span></summary><div class="life-multiselect-options" role="group" aria-label="${esc(label)}"><div class="life-multiselect-tools"><input type="search" autocomplete="off" data-multi-search="${key}" aria-label="${esc(label)}: ${lang==='fr'?'Rechercher':'Zoeken'}" placeholder="${lang==='fr'?'Rechercher…':'Zoeken…'}"><div><button type="button" class="life-button" data-multi-all="${key}">${t('all')}</button><button type="button" class="life-button" data-multi-clear="${key}">${lang==='fr'?'Effacer la sélection':'Wis selectie'}</button></div></div>${ids.map(id=>`<label><input type="checkbox" data-multi="${key}" value="${esc(id)}" ${values.includes(id)?'checked':''}>${key==='groupId'?groupMarkup(id):`<span>${esc(text(id))}</span>`}</label>`).join('')}</div></details></div>`;
 }
 function renderFilters(openKey='') {
   const singleGroup=singleGroupFile();
@@ -380,7 +383,7 @@ function renderFilters(openKey='') {
       return (key==='groupId'?name(a).localeCompare(name(b),lang==='fr'?'fr-BE':'nl-BE',{sensitivity:'base'}):0)||a.localeCompare(b,undefined,{numeric:true});
     });
     return multiDropdown(key,t(key==='groupId'?'group':key),ids,selections(state.filters[key]),openKey===key);
-  }).join('') + (producerOnly?'':`<label>${t('search')}<input type="search" data-filter="search" value="${esc(state.filters.search)}" placeholder="${esc(t('search'))}"></label>`) + `<button class="life-button" id="reset">${t('reset')}</button>`;
+  }).join('') + (producerOnly?'':`<label>${t('search')}<input type="search" autocomplete="off" data-filter="search" value="${esc(state.filters.search)}" placeholder="${esc(t('search'))}"></label>`) + `<button class="life-button" id="reset">${t('reset')}</button>`;
 }
 function filterMultiOptions(menu) {
   const query=menu.querySelector('[data-multi-search]').value.trim().toLocaleLowerCase();
@@ -509,22 +512,42 @@ function sheetGrid(sheet) {
   });
   return grid;
 }
-let importRequest = 0;
+function clearRappelReport() {
+  ++lifeReportGeneration;
+  rappelPrintCleanup?.();
+  const {tab, metric, premiumBasis, headlineView} = state;
+  Object.assign(state, newRappelState(), {tab, metric, premiumBasis, headlineView});
+  $('file').value = '';
+  $('pick').disabled = false;
+  $('pdfMenu').open = false;
+  $('intro').before($('languageSwitch'));
+  $('intro').classList.remove('hidden');
+  for (const id of ['dashboard','importPreview','chartTooltip','lifeTop']) $(id).classList.add('hidden');
+  for (const id of ['source','sheet','previewContent','filters','headlineKpis','chartTooltip',...sections]) {
+    $(id).replaceChildren();
+  }
+  message(t('ready'));
+}
 async function importFiles(files) {
   if (!files?.length) return;
-  if (files.length !== 1) { message(t('single'),true); return; }
-  const file = files[0];
+  // Clearing the input also empties its live FileList.
+  const [file] = files, count = files.length;
+  clearRappelReport();
+  const request = lifeReportGeneration;
+  if (count !== 1) { message(t('single'),true); return; }
   if (!/\.xlsx?$/i.test(file.name)) { message(t('uploadHint'),true); return; }
-  const request = ++importRequest;
-  state.pending = null; state.workbook = null; $('importPreview').classList.add('hidden');
   message(t('loading')); $('pick').disabled = true;
   try {
     const result = await workbookGrid(file), records = C.parseGrid(result.grid);
-    if (request !== importRequest) return;
+    if (request !== lifeReportGeneration) return;
     state.pending = {records,name:file.name,sheet:result.sheet}; state.workbook = result.workbook;
     commit();
-  } catch(e) { if (request === importRequest) message(e.message,true); }
-  finally { if (request === importRequest) { $('pick').disabled = false; $('file').value = ''; } }
+  } catch(e) {
+    if (request !== lifeReportGeneration) return;
+    clearRappelReport();
+    message(e.message,true);
+  }
+  finally { if (request === lifeReportGeneration) { $('pick').disabled = false; $('file').value = ''; } }
 }
 function preview() {
   const p = state.pending, a = C.totals(p.records);
@@ -626,15 +649,16 @@ async function canvasFor(id) {
     }});
 }
 async function exportImage(id,copy) {
+  const generation = lifeReportGeneration;
   // Start the clipboard promise during the click to preserve browser user activation.
   message(t('busy'));
   const png = canvasFor(id).then(canvas => new Promise(resolve => canvas.toBlob(resolve,'image/png')));
   try {
     if (copy && navigator.clipboard?.write && window.ClipboardItem) {
-      try { await navigator.clipboard.write([new ClipboardItem({'image/png':png})]); message(t('copied')); return; }
-      catch(e) { const blob = await png; if (!blob) throw e; saveBlob(blob,`life-${id}.png`); message(t('savedInstead')); return; }
+      try { await navigator.clipboard.write([new ClipboardItem({'image/png':png})]); if (generation === lifeReportGeneration) message(t('copied')); return; }
+      catch(e) { const blob = await png; if (generation !== lifeReportGeneration) return; if (!blob) throw e; saveBlob(blob,`life-${id}.png`); message(t('savedInstead')); return; }
     }
-    const blob = await png; if (!blob) throw new Error('PNG export mislukt.');
+    const blob = await png; if (generation !== lifeReportGeneration) return; if (!blob) throw new Error('PNG export mislukt.');
     saveBlob(blob,`life-${id}.png`); message(copy ? t('savedInstead') : 'PNG ✓');
   } catch(e) { message(e.message,true); }
 }
@@ -728,10 +752,12 @@ function appendRappelPrintTable(root, section, template) {
   if (current) fitRappelPrintBlock(current.frame,block);
 }
 let rappelPrinting = false;
+let rappelPrintCleanup = null;
 async function printPdf() {
   if (rappelPrinting || !state.records.length) return;
   const selection = pdfSelection();
   if (!selection.length) { message(t('noSections'),true); return; }
+  const generation = lifeReportGeneration;
   rappelPrinting = true;
   const originalTitle = document.title;
   let root;
@@ -739,11 +765,13 @@ async function printPdf() {
     window.removeEventListener('afterprint',finish);
     root?.remove(); document.title = originalTitle;
     document.body.classList.remove('rappelPrinting');
-    $('print').disabled = false; rappelPrinting = false;
+    $('print').disabled = false; rappelPrinting = false; rappelPrintCleanup = null;
   };
   try {
+    rappelPrintCleanup = finish;
     $('pdfMenu').open = false; $('print').disabled = true;
     if (document.fonts?.ready) await document.fonts.ready;
+    if (generation !== lifeReportGeneration) return;
     root = document.createElement('div'); root.className = 'rappelPrintRoot';
     document.body.appendChild(root);
     for (const section of selection) {
@@ -781,6 +809,7 @@ function showChartTooltip(event) {
   tooltip.style.top=Math.max(8,Math.min(y+14,window.innerHeight-tooltip.offsetHeight-8))+'px';
 }
 function init() {
+  watchLifeSession(clearRappelReport);
   renderStatic();
   ['pick','replace'].forEach(id => $(id).addEventListener('click',e => {e.stopPropagation();$('file').click();}));
   $('dropzone').addEventListener('click',()=>$('file').click());
@@ -790,7 +819,7 @@ function init() {
   ['dragleave','drop'].forEach(ev=>$('dropzone').addEventListener(ev,e=>{e.preventDefault();$('dropzone').classList.remove('dragging');if(ev==='drop')importFiles(e.dataTransfer.files);}));
   window.addEventListener('dragover',e=>e.preventDefault());window.addEventListener('drop',e=>e.preventDefault());
   $('commit').addEventListener('click',commit);
-  $('cancel').addEventListener('click',()=>{++importRequest;state.pending=null;state.workbook=null;$('importPreview').classList.add('hidden');message(state.records.length?t('loaded'):t('ready'));});
+  $('cancel').addEventListener('click',()=>{clearRappelReport();});
   $('sheet').addEventListener('change',e=>{try{const records=C.parseGrid(sheetGrid(state.workbook.Sheets[e.target.value]));state.pending.records=records;state.pending.sheet=e.target.value;preview();$('commit').disabled=false;message(t('preview'));}catch(err){$('commit').disabled=true;message(err.message,true);}});
   $('language').addEventListener('change',e=>{lang=e.target.value;renderStatic();});
   document.addEventListener('change',e=>{const key=e.target.dataset.multi;if(!key)return;const values=selections(['groupProducts','groupProductionTypes','detailProducts','detailProductionTypes','detailFiscal'].includes(key)?state[key]:state.filters[key]);setMultiSelection(key,e.target.checked?[...new Set([...values,e.target.value])]:values.filter(v=>v!==e.target.value));});

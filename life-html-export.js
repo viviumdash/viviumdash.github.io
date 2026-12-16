@@ -9,7 +9,7 @@ async function createLifeHtml(kind, snapshot) {
   if (!lifeTemplatePromises.has(kind)) {
     lifeTemplatePromises.set(kind, new Promise((resolve, reject) => {
       const script = document.createElement('script');
-      script.src = new URL(`libs/${kind}-html-template.js?v=20261202`, lifeExportScriptUrl).href;
+      script.src = new URL(`libs/${kind}-html-template.js?v=20261215`, lifeExportScriptUrl).href;
       script.onload = () => window.LIFE_HTML_TEMPLATES?.[kind]
         ? resolve(window.LIFE_HTML_TEMPLATES[kind]) : reject(new Error('HTML-template ontbreekt.'));
       script.onerror = () => reject(new Error('HTML-template kon niet worden geladen.'));
@@ -28,12 +28,24 @@ async function createLifeHtml(kind, snapshot) {
   <\/script></body></html>`;
 }
 
+// Invalidate outstanding exports when a live report is replaced or abandoned.
+let lifeReportGeneration = 0;
+function watchLifeSession(clearReport) {
+  if (window.LIFE_STANDALONE) return;
+  window.addEventListener('pagehide', clearReport);
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) clearReport();
+  });
+}
+
 async function saveLifeHtml(kind, snapshot, button, filename) {
   button.disabled = true;
+  const generation = lifeReportGeneration;
   const label = button.innerHTML;
   button.textContent = snapshot.lang === 'fr' ? 'Création HTML…' : 'HTML maken…';
   try {
     const html = await createLifeHtml(kind, snapshot);
+    if (generation !== lifeReportGeneration) return;
     const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
     const link = document.createElement('a');
     link.href = url;
@@ -41,6 +53,7 @@ async function saveLifeHtml(kind, snapshot, button, filename) {
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 3000);
   } catch (error) {
+    if (generation !== lifeReportGeneration) return;
     alert((snapshot.lang === 'fr' ? 'Échec de l’export HTML : ' : 'HTML-export mislukt: ') + error.message);
   } finally {
     button.disabled = false;

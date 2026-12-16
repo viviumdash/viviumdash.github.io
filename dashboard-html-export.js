@@ -10,7 +10,7 @@ function loadNonlifeTemplate() {
   if (!nonlifeTemplatePromise) {
     nonlifeTemplatePromise = new Promise((resolve, reject) => {
       const script = document.createElement('script');
-      script.src = new URL('libs/nonlife-html-template.js?v=20261130', nonlifeExportScriptUrl).href;
+      script.src = new URL('libs/nonlife-html-template.js?v=20261215-privacy', nonlifeExportScriptUrl).href;
       script.onload = () => window.NONLIFE_HTML_TEMPLATE_GZIP
         ? resolve(window.NONLIFE_HTML_TEMPLATE_GZIP) : reject(new Error('HTML-template ontbreekt.'));
       script.onerror = () => reject(new Error('HTML-template kon niet worden geladen.'));
@@ -78,8 +78,10 @@ async function exportNonlifeHtml() {
   button.textContent = multiText('HTML maken…', 'Création HTML…');
   try {
     // Capture before asynchronous asset loading, even if the user changes tabs.
+    const generation = pdfImportGeneration;
     const snapshot = captureNonlifeSnapshot();
     const html = await createNonlifeHtml(snapshot);
+    if (generation !== pdfImportGeneration) return;
     const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
     const link = document.createElement('a');
     link.href = url;
